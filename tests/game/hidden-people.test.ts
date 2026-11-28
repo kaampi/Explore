@@ -13,7 +13,12 @@ import { describeEvents } from "../../src/game/narration";
 import { speechAddressee } from "../../src/game/dialogue";
 import { buildFreeReplyMessages } from "../../src/session/encounterPrompt";
 import { startPlayableCampaign } from "../../src/session/adventureStart";
-import { hideUntilOutcome, outcomeSetting, setOnReveal } from "../../src/library/sceneCast";
+import {
+  hideUntilOutcome,
+  outcomeSetting,
+  setHidden,
+  setOnReveal,
+} from "../../src/library/sceneCast";
 import { syncScene } from "../../src/library/sceneSync";
 import type { CampaignScene } from "../../src/library/LibrarySchema";
 import type { EncounterGame } from "../../src/game/EncounterSchema";
@@ -250,18 +255,59 @@ describe("changing what reveals the person", () => {
     expect(seen(() => 0.999)).not.toContain(id);
   });
 
-  it("keeps the author's own facts, and reuses one an outcome already sets", () => {
+  it("never reuses or touches the author's own facts: the person gets a fact of their own", () => {
     const { built, spider, scene, look, library } = bare();
     find(scene, look.id).success.effects.push({ kind: "flag", flag: "authors-own" });
     find(scene, look.id).failure.effects.push({ kind: "flag", flag: "authors-failure-flag" });
     let next = hideUntilOutcome(scene, spider.id, look.id, "success");
-    expect(next.people.find((p) => p.characterId === spider.id)!.hidden!.revealedBy).toBe(
-      "authors-own",
-    );
+    const own = next.people.find((p) => p.characterId === spider.id)!.hidden!.revealedBy;
+    expect(own).toBe(`found:${spider.id}:${scene.id}`);
+    expect(flagsOf(find(next, look.id), "success")).toEqual(["authors-own", own]);
     next = hideUntilOutcome(next, spider.id, look.id, "failure");
     const reopened = syncScene(built.campaign, next, library);
     expect(flagsOf(find(reopened, look.id), "success")).toEqual(["authors-own"]);
-    expect(flagsOf(find(reopened, look.id), "failure")).toEqual(["authors-failure-flag"]);
+    expect(flagsOf(find(reopened, look.id), "failure")).toEqual(["authors-failure-flag", own]);
+  });
+
+  it("sharing a fact is the explicit choice: 'Another fact' with setHidden", () => {
+    const { spider, scene, look } = bare();
+    const fact = flagsOf(find(scene, look.id), "success")[0] ?? "authors-own";
+    const shared = setHidden(scene, spider.id, fact);
+    expect(shared.people.find((p) => p.characterId === spider.id)!.hidden).toEqual({
+      revealedBy: fact,
+    });
+  });
+
+  it("two people on different actions: changing only the spider leaves the bat, after saving and reopening", () => {
+    const { built, spider, scene, look, library } = bare();
+    const bat = newCharacterTemplate({ name: "Fladdermusen" });
+    const hatch = newOpportunity("Öppna luckan", "Luckan gnisslar.");
+    hatch.once = false;
+    let next = addPerson(scene, bat);
+    next.encounter!.definition.interactions.push(hatch);
+    const lib = { ...library, characters: [...library.characters, bat] };
+    // Both begin behind the roof. Then only the spider is moved to the hatch.
+    next = hideUntilOutcome(
+      hideUntilOutcome(next, bat.id, look.id, "success"),
+      spider.id,
+      look.id,
+      "success",
+    );
+    expect(
+      flagsOf(find(next, look.id), "success").filter((f) => f.startsWith("found:")),
+    ).toHaveLength(2);
+    next = hideUntilOutcome(next, spider.id, hatch.id, "success");
+    const reopened = syncScene(built.campaign, next, lib);
+    const batId = actorIdFor(bat.id);
+    const spiderId = actorIdFor(spider.id);
+    const seen = (interactionId: string) =>
+      visibleActors(play(reopened.encounter!, interactionId, () => 0).state).map((a) => a.id);
+    const roof = seen(look.id);
+    expect(roof).toContain(batId);
+    expect(roof).not.toContain(spiderId);
+    const luck = seen(hatch.id);
+    expect(luck).toContain(spiderId);
+    expect(luck).not.toContain(batId);
   });
 
   it("does not let the same person's fact in another scene reveal her here", () => {

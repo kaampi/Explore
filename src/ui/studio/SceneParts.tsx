@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   hideUntilOutcome,
+  isOwnDiscoveryFact,
   outcomeSetting,
   placePerson,
   setHidden,
@@ -128,6 +129,8 @@ export function SceneParts({
     const fact = castOf(actorId)?.hidden?.revealedBy;
     if (byFact[actorId]) return FACT_CHOICE;
     if (!fact) return "";
+    // Only the person's own fact means "this action"; any other fact was picked as "Another fact".
+    if (!isOwnDiscoveryFact(scene, characterOf(actorId), fact)) return FACT_CHOICE;
     return outcomeSetting(scene, fact)?.actionId ?? FACT_CHOICE;
   };
   const outcomeOf = (actorId: string): "success" | "failure" => {

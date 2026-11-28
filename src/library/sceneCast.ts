@@ -196,10 +196,12 @@ export const discoveryFact = (scene: CampaignScene, characterId: string) =>
 
 /**
  * Hide a person until one outcome of one action of this scene happens, for example "Undersök
- * taket · lyckas". The fact that outcome already sets is used; if it sets none, one is made for
- * this person in this scene. Choosing again moves the binding: the made fact is taken off every
- * other outcome of the scene, so only the last choice reveals the person. The author's own
- * facts are never touched. A failed attempt sets nothing, so the person stays hidden.
+ * taket · lyckas". The person gets a discovery fact of their own for this scene, set by exactly
+ * that outcome: two people tied to the same outcome never share a fact, so changing one of them
+ * leaves the other as it was. Choosing again moves the person's own fact: it is taken off every
+ * other outcome of the scene. The author's own facts are never touched or reused; sharing a fact
+ * is done on purpose, with `setHidden` ("Annan fakta …"). A failed attempt sets nothing, so the
+ * person stays hidden.
  */
 export function hideUntilOutcome(
   scene: CampaignScene,
@@ -214,20 +216,20 @@ export function hideUntilOutcome(
   if (!action) throw new Error("That action is not in this scene.");
   if (outcome === "failure" && !action.check)
     throw new Error("Only an action that rolls can fail.");
-  const made = discoveryFact(scene, characterId);
+  const fact = discoveryFact(scene, characterId);
   for (const other of game.definition.interactions)
     for (const side of ["success", "failure"] as const)
       other[side].effects = other[side].effects.filter(
-        (effect) => !(effect.kind === "flag" && effect.flag === made),
+        (effect) => !(effect.kind === "flag" && effect.flag === fact),
       );
-  const existing = action[outcome].effects.find((effect) => effect.kind === "flag");
-  let fact = existing?.kind === "flag" ? existing.flag : undefined;
-  if (!fact) {
-    fact = made;
-    action[outcome].effects.push({ kind: "flag", flag: fact });
-  }
+  action[outcome].effects.push({ kind: "flag", flag: fact });
   validateEncounter(game);
   return setHidden({ ...scene, encounter: game }, characterId, fact);
+}
+
+/** Whether a person's reveal fact is the one made for them by `hideUntilOutcome` in this scene. */
+export function isOwnDiscoveryFact(scene: CampaignScene, characterId: string, fact: string) {
+  return fact === discoveryFact(scene, characterId);
 }
 
 /** What the guide or another writer may say about a person in a scene. `undefined` removes it. */

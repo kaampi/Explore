@@ -100,8 +100,7 @@ describe("the side a person stands on follows the entered scene", () => {
       scenes[1] = setOnReveal(hideUntilOutcome(scenes[1]!, edda.id, look.id), edda.id, "attack");
     const seed = startPlayableCampaign(built.campaign, scenes[0]!, built.places, "side-walk");
     for (const fact of adventureFacts(built.campaign))
-      if (!look.success.effects.some((e) => e.kind === "flag" && e.flag === fact.id))
-        seed.encounter!.state.flags.push(fact.id);
+      if (!fact.id.startsWith("found:")) seed.encounter!.state.flags.push(fact.id);
     const engine = new StateEngine(seed, new EventLog());
     const s = engine.getSession();
     engine.transitionAdventure({
