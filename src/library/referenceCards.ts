@@ -56,7 +56,7 @@ export type CodexBase = z.infer<typeof CodexBaseSchema>;
 
 /**
  * Checked when a card is read, from the library or from a backup: the versions have different
- * numbers, there are at most six, the active version is one of them, and `latestVersion` is at
+ * numbers, there is at least one and at most six, the active version is one of them, and `latestVersion` is at
  * least the highest saved number. A higher `latestVersion` is kept, since earlier versions may have
  * been pruned and their numbers must not be used again; a lower one is raised to the highest number.
  */
@@ -64,7 +64,7 @@ export const ReferenceCardSchema = z
   .object({
     cardId: z.string().min(1),
     name: z.string(),
-    versions: z.array(CharacterReferenceSchema).max(MAX_VERSIONS).default([]),
+    versions: z.array(CharacterReferenceSchema).min(1).max(MAX_VERSIONS),
     activeVersion: z.number().int().positive(),
     latestVersion: z.number().int().nonnegative(),
     portraitDataUrl: z.string().optional(),
@@ -79,7 +79,7 @@ export const ReferenceCardSchema = z
         path: ["versions"],
         message: "Version numbers must be unique.",
       });
-    if (card.versions.length > 0 && !numbers.includes(card.activeVersion))
+    if (!numbers.includes(card.activeVersion))
       context.addIssue({
         code: "custom",
         path: ["activeVersion"],
@@ -100,6 +100,15 @@ export const CharacterReferencesSchema = z
   .object({
     cards: z.array(ReferenceCardSchema).max(MAX_CARDS).default([]),
     defaultCardId: z.string().default(""),
+  })
+  .superRefine((references, context) => {
+    const ids = references.cards.map((card) => card.cardId);
+    if (new Set(ids).size !== ids.length)
+      context.addIssue({
+        code: "custom",
+        path: ["cards"],
+        message: "Card ids must be unique within a character.",
+      });
   })
   .transform((references) =>
     references.cards.length > 0 &&

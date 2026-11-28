@@ -566,3 +566,76 @@ describe("3c. the adventure's chosen card was the last one", () => {
     expect(referenceFor(character, sketchAdventure().campaign).choiceGone).toBeUndefined();
   });
 });
+
+describe("import refuses cards without a version and cards that share an id", () => {
+  const backupOf = (...characters: unknown[]) =>
+    parseLibraryBackup({
+      kind: "ai-sandbox-library",
+      format: 3,
+      exportedAt: NOW,
+      characters,
+    });
+  const valid = () => JSON.parse(JSON.stringify(twoCards()));
+  const broken = (change: (card: Record<string, unknown>[]) => void) => {
+    const character = JSON.parse(JSON.stringify({ ...twoCards(), id: "broken", name: "Broken" }));
+    change(character.references.cards);
+    return character;
+  };
+
+  it("a card with an empty version list is skipped, and a valid character in the file is read", () => {
+    const { backup, skipped } = backupOf(
+      valid(),
+      broken((cards) => {
+        cards[0]!.versions = [];
+        cards[0]!.activeVersion = 1;
+      }),
+    );
+    expect(backup.characters.map((c) => c.id)).toEqual(["emma"]);
+    expect(skipped).toBe(1);
+  });
+
+  it("a card with no version list at all is skipped as well", () => {
+    const { backup, skipped } = backupOf(
+      valid(),
+      broken((cards) => {
+        delete cards[0]!.versions;
+      }),
+    );
+    expect(backup.characters.map((c) => c.id)).toEqual(["emma"]);
+    expect(skipped).toBe(1);
+  });
+
+  it("two cards with the same id on one character: skipped; the valid character is read", () => {
+    const { backup, skipped } = backupOf(
+      valid(),
+      broken((cards) => {
+        cards[0]!.cardId = "emma-look";
+        cards[1]!.cardId = "emma-look";
+      }),
+    );
+    expect(backup.characters.map((c) => c.id)).toEqual(["emma"]);
+    expect(skipped).toBe(1);
+  });
+
+  it("the same card id on two different characters is fine, and an older character has no references", () => {
+    const other = { ...valid(), id: "emma-2", name: "Emma 2" };
+    const plain = JSON.parse(JSON.stringify(newCharacterTemplate({ id: "plain", name: "Plain" })));
+    expect(plain.references).toBeUndefined();
+    const { backup, skipped } = backupOf(valid(), other, plain);
+    expect(backup.characters.map((c) => c.id)).toEqual(["emma", "emma-2", "plain"]);
+    expect(skipped).toBe(0);
+  });
+
+  it("the earlier counterexamples are still refused through the backup path", () => {
+    const duplicateNumbers = broken((cards) => {
+      const first = cards[0]!.versions as { version: number }[];
+      (cards[0]!.versions as unknown[]).push({ ...first[0]! });
+    });
+    const missingActive = broken((cards) => {
+      cards[0]!.activeVersion = 9;
+    });
+    const { backup, skipped } = backupOf(valid(), duplicateNumbers, missingActive);
+    expect(backup.characters.map((c) => c.id)).toEqual(["emma"]);
+    expect(skipped).toBe(2);
+  });
+});
