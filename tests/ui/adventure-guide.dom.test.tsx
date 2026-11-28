@@ -9,6 +9,7 @@ import { newAdventureGuideDraft } from "../../src/library/adventureGuidePlan";
 import { lighthouseExample } from "../../src/library/examples/guidePlans";
 import type { GuideSceneTarget } from "../../src/library/guideSceneRevision";
 import { GuideSceneEditor } from "../../src/ui/studio/GuideSceneEditor";
+import { discussGuideQuestion } from "../../src/library/guideAssistant";
 import { newGuideChoice, newGuideInterview } from "../../src/library/guideInterview";
 import {
   GuideInterviewConflictError,
@@ -143,7 +144,9 @@ function mountGuide(
       await until(() =>
         expect(
           host.querySelector(
-            sceneTarget ? ".guide-scene-revision .guide-plan-section" : ".guide-columns",
+            sceneTarget
+              ? ".guide-scene-revision .guide-plan-section"
+              : ".guide-columns, .guide-image-plan",
           ),
         ).not.toBeNull(),
       );
@@ -164,7 +167,11 @@ it("shows English guide controls and local suggestions when Explore is set to En
     expect(view.host.textContent).toContain(
       "What do you already know about the game you want to create?",
     );
-    await view.click("Help me find an idea");
+    const actions = view.host.querySelector(".guide-idea-actions");
+    expect(
+      Array.from(actions?.querySelectorAll("button") ?? [], (button) => button.textContent),
+    ).toEqual(["Next", "Help me get started"]);
+    await view.click("Help me get started");
     await view.click("A musician needs a place for tonight’s concert.");
     expect(view.field("Your idea").value).toBe("A musician needs a place for tonight’s concert.");
     await view.click("Next");
@@ -184,7 +191,10 @@ it("creates a writer's own playable opening with local help and keeps the respon
   try {
     await view.open();
     const headings = () =>
-      Array.from(view.host.querySelectorAll(".guide-plan h3"), (element) => element.textContent);
+      Array.from(
+        view.host.querySelectorAll(".guide-plan .guide-editor h3"),
+        (element) => element.textContent,
+      );
     expect(headings()).toEqual(["Din idé"]);
     expect(view.host.querySelector<HTMLDetailsElement>(".guide-plan details")?.open).toBe(false);
     await view.fill("Din idé", "En budcyklist hittar en övergiven väska.");
@@ -257,13 +267,13 @@ it("creates a writer's own playable opening with local help and keeps the respon
   }
 });
 
-function ollamaAnswer(answer: object | string) {
+function ollamaAnswer(answer: object | string, doneReason = "stop") {
   return new Response(
     [
       JSON.stringify({
         message: { content: typeof answer === "string" ? answer : JSON.stringify(answer) },
       }),
-      JSON.stringify({ done: true }),
+      JSON.stringify({ done: true, done_reason: doneReason }),
       "",
     ].join("\n"),
   );
@@ -308,6 +318,7 @@ it("uses AI only on request, applies synopsis answers one by one, and plays the 
     await view.until(() => expect(view.host.textContent).toContain("I väskan ligger ett brev."));
     const request = JSON.parse(chat.mock.calls[0]?.[0]?.body as string);
     expect(request.model).toBe("guide:latest");
+    expect(request.format).toBe("json");
     expect(JSON.parse(request.messages[1].content)).toEqual({ synopsis: draft.premise });
     expect(await repo.loadGuideInterview()).toEqual(draft);
     const cards = Array.from(view.host.querySelectorAll(".guide-assistant-suggestion"));
@@ -358,6 +369,157 @@ it("uses AI only on request, applies synopsis answers one by one, and plays the 
   }
 });
 
+it("allows a local model to finish a guide answer after 30 seconds", async () => {
+  vi.useFakeTimers();
+  try {
+    const reply = "Ask about the keepsake.";
+    const result = discussGuideQuestion(
+      {
+        async *streamCompletion() {
+          await new Promise((resolve) => setTimeout(resolve, 35_000));
+          yield { type: "text_delta", text: JSON.stringify({ reply }) };
+          yield { type: "done", finishReason: "stop" };
+        },
+      },
+      newGuideInterview(),
+      "action",
+      "What could the player try here?",
+      undefined,
+      "Suggest dialogue.",
+      [],
+      new AbortController().signal,
+    );
+    const check = expect(result).resolves.toEqual({ status: "ok", value: { reply } });
+    await vi.advanceTimersByTimeAsync(35_000);
+    await check;
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("reports a guide timeout only after the model request reaches its deadline", async () => {
+  vi.useFakeTimers();
+  try {
+    let signal: AbortSignal | undefined;
+    const result = discussGuideQuestion(
+      {
+        async *streamCompletion(request) {
+          signal = request.signal;
+          await new Promise<never>((_, reject) => {
+            signal?.addEventListener("abort", () => reject(new Error("Aborted")), { once: true });
+          });
+        },
+      },
+      newGuideInterview(),
+      "action",
+      "What could the player try here?",
+      undefined,
+      "Suggest dialogue.",
+      [],
+      new AbortController().signal,
+    );
+    await vi.advanceTimersByTimeAsync(119_999);
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(result).resolves.toEqual({ status: "failed", reason: "timeout" });
+    expect(signal?.aborted).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([true, false])(
+  "allows editing long dialogue before applying an action (structured suggestion: %s)",
+  async (withSuggestion) => {
+    const repo = new IndexedDBRepository(new IDBFactory(), "guide-dialogue");
+    const draft = newGuideInterview();
+    draft.premise = "Two musicians meet at a station.";
+    draft.question = "action";
+    draft.subject = "opening";
+    await repo.saveGuideInterview(draft, undefined);
+    const dialogue = "The musician pauses. ".repeat(52).trim();
+    const longAction = "Tell the musician about the journey. ".repeat(5).trim();
+    const chat = mockGuideModel(() =>
+      ollamaAnswer({ reply: dialogue, suggestion: withSuggestion ? longAction : undefined }),
+    );
+    const view = mountGuide(repo, "en", true);
+    try {
+      await view.open();
+      await view.click("Talk it through with the Assistant");
+      await view.fill("Question or idea to discuss", "Suggest dialogue for the meeting.");
+      await view.click("Send to Assistant");
+      await view.until(() => expect(view.host.textContent).toContain(dialogue));
+      expect(JSON.parse(chat.mock.calls[0]?.[0]?.body as string).format).toBe("json");
+      if (!withSuggestion) await view.click("Edit the reply as an answer");
+      expect(view.field("Edit suggestion for Action").value).toBe(
+        withSuggestion ? longAction : dialogue,
+      );
+      const use = view.host.querySelector<HTMLButtonElement>(".guide-assistant-suggestion button")!;
+      expect(use.disabled).toBe(true);
+      expect((await repo.loadGuideInterview())?.choices).toEqual(draft.choices);
+      await view.fill("Edit suggestion for Action", "Ask Emma about the letter.");
+      await view.click("Use as answer");
+      expect(view.field("Action", ".guide-answer").value).toBe("Ask Emma about the letter.");
+    } finally {
+      await view.cleanup();
+      localStorage.removeItem("sandboxai-preferred-model");
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
+it("reports truncated Ollama JSON as incomplete and lets the author resend the same question", async () => {
+  const repo = new IndexedDBRepository(new IDBFactory(), "guide-truncated-reply");
+  const draft = newGuideInterview("en");
+  draft.question = "action";
+  draft.subject = "opening";
+  await repo.saveGuideInterview(draft, undefined);
+  const chat = mockGuideModel(() =>
+    ollamaAnswer(
+      { reply: "Emma is holding a letter.", suggestion: "Ask Emma about the letter." },
+      "length",
+    ),
+  );
+  chat
+    .mockImplementationOnce(() => ollamaAnswer('{"reply":"Emma', "length"))
+    .mockImplementationOnce(() => ollamaAnswer({ reply: 42 }, "length"));
+
+  const view = mountGuide(repo, "en", true);
+  const question = "What could the player say to Emma?";
+  try {
+    await view.open();
+    await view.click("Talk it through with the Assistant");
+    await view.fill("Question or idea to discuss", question);
+    await view.click("Send to Assistant");
+    await view.until(() =>
+      expect(view.host.textContent).toContain("The AI service did not send a complete answer."),
+    );
+    expect(view.field("Question or idea to discuss").value).toBe(question);
+
+    await view.click("Send to Assistant");
+    await view.until(() =>
+      expect(view.host.textContent).toContain(
+        "The model replied, but the guide could not read its answer.",
+      ),
+    );
+    expect(view.field("Question or idea to discuss").value).toBe(question);
+
+    await view.click("Send to Assistant");
+    await view.until(() => expect(view.host.textContent).toContain("Emma is holding a letter."));
+    await view.click("Use as answer");
+    expect(view.field("Action", ".guide-answer").value).toBe("Ask Emma about the letter.");
+    const sentQuestions = chat.mock.calls.map(([init]) => {
+      const body = JSON.parse(init?.body as string);
+      return JSON.parse(body.messages[1].content).message;
+    });
+    expect(sentQuestions).toEqual([question, question, question]);
+  } finally {
+    await view.cleanup();
+    localStorage.removeItem("sandboxai-preferred-model");
+    vi.unstubAllGlobals();
+  }
+});
+
 it("keeps discussion separate, recovers from invalid AI output, and cancels on leaving a question", async () => {
   const repo = new IndexedDBRepository(new IDBFactory(), "guide-discussion");
   const draft = newGuideInterview();
@@ -368,6 +530,8 @@ it("keeps discussion separate, recovers from invalid AI output, and cancels on l
   let inFlight: AbortSignal | null | undefined;
   const chat = mockGuideModel(() => ollamaAnswer({}));
   chat
+    .mockImplementationOnce(() => new Response(JSON.stringify({ error: "Model stopped" })))
+    .mockImplementationOnce(() => new Response(null, { status: 500 }))
     .mockImplementationOnce(() => ollamaAnswer("Fel format"))
     .mockImplementationOnce(() =>
       ollamaAnswer({
@@ -396,10 +560,15 @@ it("keeps discussion separate, recovers from invalid AI output, and cancels on l
     await view.open();
     await view.click("Bolla med Assistenten");
     await view.fill("Fråga eller idé att bolla", "Kan vi göra det spännande?");
-    await view.click("Skicka till Assistenten");
-    await view.until(() =>
-      expect(view.host.textContent).toContain("Assistenten kunde inte ge ett svar."),
-    );
+    for (const failure of [
+      "AI-anslutningen rapporterade ett fel.",
+      "Anropet till AI-tjänsten misslyckades.",
+      "Modellen svarade, men guiden kunde inte läsa svaret.",
+    ]) {
+      await view.click("Skicka till Assistenten");
+      await view.until(() => expect(view.host.textContent).toContain(failure));
+      expect(view.field("Fråga eller idé att bolla").value).toBe("Kan vi göra det spännande?");
+    }
     expect((await repo.loadGuideInterview())?.intention).toBe("");
     await view.click("Skicka till Assistenten");
     await view.until(() => expect(view.host.textContent).toContain("Samarbeta under tidspress."));
@@ -414,7 +583,7 @@ it("keeps discussion separate, recovers from invalid AI output, and cancels on l
     await view.until(() =>
       expect(view.host.textContent).toContain("Undersök varför tåget stannade."),
     );
-    const body = JSON.parse(chat.mock.calls[2]?.[0]?.body as string);
+    const body = JSON.parse(chat.mock.calls[4]?.[0]?.body as string);
     expect(JSON.parse(body.messages[1].content).history).toEqual([
       {
         message: "Kan vi göra det spännande?",
@@ -943,3 +1112,201 @@ it.each(["arrival", "outcome"] as const)(
     }
   },
 );
+
+it("lists and copies a prompt without writing image suggestions to the draft", async () => {
+  const repo = new IndexedDBRepository(new IDBFactory(), "guide-image-plan");
+  const draft = newGuideInterview();
+  draft.premise = "Fyrvaktaren väntar på en båt.";
+  draft.opening.place.name = "Fyren";
+  draft.opening.arrival = "Ett grönt ljus glimmar i dimman.";
+  draft.secrets = "Hemlig text.";
+  await repo.saveGuideInterview(draft, undefined);
+  const view = mountGuide(repo);
+  const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  const clipboard = {
+    writeText: vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined),
+  };
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: clipboard });
+  try {
+    await view.open();
+    await act(async () =>
+      view.host.querySelector<HTMLElement>(".guide-image-plan summary")!.click(),
+    );
+    const prompt = view.field("Bildprompt", ".guide-image-plan");
+    expect(prompt.value).toContain("16:9");
+    expect(prompt.value).toContain(draft.opening.arrival);
+    expect(prompt.value).not.toContain(draft.secrets);
+    await view.click("Kopiera bildprompt");
+    await view.until(() => expect(clipboard.writeText).toHaveBeenCalledWith(prompt.value));
+    expect(await repo.loadGuideInterview()).toEqual(draft);
+  } finally {
+    if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+    await view.cleanup();
+  }
+});
+
+it("reopens saved image suggestions using the adventure's current library cards", async () => {
+  const factory = new IDBFactory();
+  const repo = new IndexedDBRepository(factory, "saved-guide-images");
+  const draft = newGuideInterview();
+  draft.premise = "En konsert börjar om en timme.";
+  draft.role.name = "Arrangören";
+  draft.opening.place.name = "Musikhuset";
+  draft.opening.arrival = "Stolarna står i rader.";
+  draft.choices = [{ ...newGuideChoice(), label: "Öppna salongen", outcome: "Publiken går in." }];
+  draft.people = [
+    { name: "Dirigenten", note: "" },
+    { name: "Violinisten", note: "" },
+  ];
+  draft.items = [{ name: "Notstället", note: "" }];
+  await repo.saveGuideInterview(draft, undefined);
+  const view = mountGuide(repo);
+  const watched = ["Musikhuset", "Dirigenten", "Notstället", "Violinisten"];
+  function relevantSuggestions() {
+    return Array.from(view.host.querySelectorAll(".guide-image-card h3"))
+      .map((heading) => heading.textContent?.split(" · ").at(-1))
+      .filter((name) => name && watched.includes(name));
+  }
+  try {
+    await view.open();
+    await view.click("Granska och skapa äventyr");
+    await view.click("Godkänn och skapa");
+    await view.until(() => expect(view.host.textContent).toContain("Äventyret är sparat"));
+    await view.until(() =>
+      expect(relevantSuggestions()).toEqual([
+        "Musikhuset",
+        "Dirigenten",
+        "Violinisten",
+        "Notstället",
+      ]),
+    );
+    await view.click("Stäng guiden");
+    await view.until(() => expect(view.host.textContent).toContain("Öppna guiden igen"));
+
+    const studio = new IndexedDBRepository(factory, "saved-guide-images");
+    const [campaign] = await studio.listCampaigns();
+    const place = (await studio.listPlaces()).find(
+      ({ id }) => id === campaign?.scenes[0]?.placeId,
+    )!;
+    const conductor = (await studio.listCharacters()).find(
+      ({ id, name }) =>
+        name === "Dirigenten" && campaign?.people.some(({ characterId }) => characterId === id),
+    )!;
+    const item = (await studio.listObjects()).find(({ id }) => campaign?.objectIds.includes(id))!;
+    await studio.savePlace({ ...place, imageDataUrl: "musikhuset-image" });
+    await studio.saveCharacter({ ...conductor, portraitDataUrl: "dirigenten-image" });
+    await studio.saveObject({ ...item, imageDataUrl: "notstall-image" });
+    await view.click("Öppna guiden igen");
+    await view.until(() =>
+      expect(view.host.querySelector(".guide-image-plan summary")).not.toBeNull(),
+    );
+    await act(async () =>
+      view.host.querySelector<HTMLElement>(".guide-image-plan summary")!.click(),
+    );
+    expect(relevantSuggestions()).toEqual(["Violinisten"]);
+  } finally {
+    await view.cleanup();
+  }
+});
+
+it("cancels and saves an offline portrait to the selected card when two people have the same name", async () => {
+  const repo = new IndexedDBRepository(new IDBFactory(), "guide-portrait-import");
+  const draft = newGuideInterview();
+  draft.premise = "En konsert börjar om en timme.";
+  draft.role.name = "Arrangören";
+  draft.opening.place.name = "Musikhuset";
+  draft.opening.arrival = "Stolarna står i rader.";
+  draft.choices = [{ ...newGuideChoice(), label: "Öppna salongen", outcome: "Publiken går in." }];
+  draft.people = [
+    { name: "Dirigenten", note: "Leder ensemblen." },
+    { name: "Violinisten", note: "Spelar förstastämman." },
+  ];
+  await repo.saveGuideInterview(draft, undefined);
+  const campaign = await repo.approveGuideInterview(draft);
+  const cast = await Promise.all(
+    campaign.people.map(({ characterId }) => repo.loadCharacter(characterId)),
+  );
+  const violinist = cast.find(({ name }) => name === "Violinisten")!;
+  const conductor = cast.find(({ name }) => name === "Dirigenten")!;
+  await repo.saveCharacter({ ...conductor, name: violinist.name });
+
+  const filename = "violinisten.png";
+  const jpeg = "data:image/jpeg;base64,cG9ydHJhaXQ=";
+  vi.stubGlobal(
+    "createImageBitmap",
+    vi.fn().mockResolvedValue({ width: 16, height: 16, close: vi.fn() }),
+  );
+  const context = vi
+    .spyOn(HTMLCanvasElement.prototype, "getContext")
+    .mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
+  const dataUrl = vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(jpeg);
+  const view = mountGuide(repo);
+  const saveImage = vi.spyOn(repo, "saveGuideImage");
+  const listCharacters = vi.spyOn(repo, "listCharacters");
+
+  function cards() {
+    return Array.from(view.host.querySelectorAll<HTMLDetailsElement>(".guide-image-card")).filter(
+      (card) => card.querySelector("h3")?.textContent?.includes("Porträtt · Violinisten"),
+    );
+  }
+  function selectedCard() {
+    return cards().find((card) => card.textContent?.includes("Spelar förstastämman."))!;
+  }
+  async function selectFile() {
+    const visit = selectedCard();
+    await act(async () => visit.querySelector("summary")!.click());
+    const input = visit.querySelector<HTMLInputElement>("input[type=file]")!;
+    Object.defineProperty(input, "files", {
+      configurable: true,
+      value: [new File(["fixture"], filename, { type: "image/png" })],
+    });
+    await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+    await view.until(() => expect(visit.querySelector("img")?.getAttribute("src")).toBe(jpeg));
+    return visit;
+  }
+
+  try {
+    await view.open();
+    expect(cards()).toHaveLength(2);
+    expect(new Set(cards().map((card) => card.querySelector("h3")?.textContent)).size).toBe(2);
+    const card = await selectFile();
+    await view.click("Avbryt", ".guide-image-card[open]");
+    expect(card.open).toBe(false);
+    expect(card.querySelector("img")).toBeNull();
+    expect((await repo.loadCharacter(violinist.id)).portraitDataUrl).toBeUndefined();
+    expect(cards()).toHaveLength(2);
+
+    await selectFile();
+    listCharacters.mockRejectedValueOnce(new Error("Temporary library read failure"));
+    await view.click("Spara bild", ".guide-image-card[open]");
+    await view.until(() =>
+      expect(view.host.querySelector(".guide-image-plan [role=alert]")?.textContent).toContain(
+        "Biblioteket kunde inte läsas om",
+      ),
+    );
+    expect(view.host.textContent).toContain("Bilden sparades på Violinisten");
+    expect(view.host.textContent).not.toContain("Bilden kunde inte sparas");
+    expect((await repo.loadCharacter(violinist.id)).portraitDataUrl).toBe(jpeg);
+    expect(saveImage).toHaveBeenCalledTimes(1);
+
+    await view.click("Läs om biblioteket");
+    await view.until(() => expect(cards()).toHaveLength(1));
+    expect(saveImage).toHaveBeenCalledTimes(1);
+    expect(view.host.querySelector(".guide-image-plan [role=alert]")).toBeNull();
+    expect((await repo.loadCharacter(violinist.id)).portraitDataUrl).toBe(jpeg);
+    expect((await repo.loadCharacter(conductor.id)).portraitDataUrl).toBeUndefined();
+
+    await view.click("Stäng guiden");
+    await view.click("Öppna guiden igen");
+    await view.until(() => expect(cards()).toHaveLength(1));
+    expect(cards()[0]?.textContent).toContain("Leder ensemblen.");
+  } finally {
+    await view.cleanup();
+    listCharacters.mockRestore();
+    saveImage.mockRestore();
+    dataUrl.mockRestore();
+    context.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
