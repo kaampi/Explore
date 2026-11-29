@@ -1,6 +1,8 @@
 # Designbeslut: guiden som ett samtal
 
-Förslag 29 november 2026, version 2 samma dag, för granskning av Astra. Gäller utseendet och texterna i "Skapa med guide", följeslagaren från Write, och hjälpen att skriva med AI i guiden. Guidens frågor, ordning och logik ändras inte.
+Förslag 29 november 2026, version 2 samma dag, och 2.1 efter Astras granskning av #87. Gäller utseendet och texterna i "Skapa med guide", följeslagaren från Write, och hjälpen att skriva med AI i guiden. Guidens frågor, ordning och logik ändras inte.
+
+Version 2.1 ändrar två saker efter Astras granskning: "Ändra förslaget" redigerar förslaget i bubblan utan att röra författarens text, och spelarens perspektiv styr både förhandsvisningen och underlaget till AI.
 
 Version 2 bygger på Astras svar på version 1 och på produktägarens provning av prototypen. Det nya:
 - att förhandsvisa är en del av skrivandet, inte en belöning efteråt
@@ -88,7 +90,13 @@ Att prova ska vara en del av skrivandet, inte en belöning när formuläret är 
 **"Så här möter spelaren det"** i högerspalten:
 - visar platsens bild, platsens namnskylt och **hela** ankomsttexten med spelvyns typsnitt, medan författaren skriver
 - klipper aldrig texten. Är den lång rullar rutan.
-- visar vilka personer som finns där spelaren kan se dem: "Här finns: Emma, bartender". Dolda personer visas inte, enligt `scene-cast-media.sv.md`.
+- visar vilka personer som finns där spelaren kan se dem: "Här finns: Emma, bartender".
+
+**Förhandsvisningen följer samma synlighetsregler som spelvyn,** både i rutan och i hela fönstret:
+- Personer och föremål som är dolda när scenen börjar visas inte (`scene-cast-media.sv.md`).
+- Handlingar visas bara om spelaren kan välja dem när scenen börjar. En handling som kräver en upptäckt, till exempel "Attackera jättespindeln" efter att spindeln har upptäckts, visas inte. Det gäller också en handling som gäller en dold person.
+- Förhandsvisningen visar alltså öppningen exakt som spelaren möter den, och använder samma funktioner för synlighet som spelvyn, inte en egen kopia av reglerna.
+- Om författaren själv har nämnt en dold person i texten, visas texten som den är skriven, med varningen från `scene-cast-media.sv.md`. Förhandsvisningen ändrar aldrig författarens text.
 
 **"▶ Förhandsvisa öppningen"** öppnar en förhandsvisning i hela fönstret, ovanpå guiden:
 - öppningen som spelvyn visar den: bild, namnskylt, texten i spelvyns storlek, och "I scenen" med personerna
@@ -122,17 +130,33 @@ Hjälp att skriva just den text författaren håller på med.
 - förslaget i berättarstil
 - författarens utkast i en liten rad under, för jämförelse
 - **"Ett annat förslag"** med korta önskningar, till exempel "mer vardagligt" och "låt något kännas fel". Ett klick ger ett nytt förslag med den önskan.
-- **"Använd förslaget"**, **"Ändra förslaget"** (lägger förslaget i fältet och flyttar fokus dit) och **"Behåll min text"**.
-- En rad som visar kontrollen av hemligheter: "Avslöjar inget ur dina anteckningar", eller en varning.
+- **"Använd förslaget"**, **"Ändra förslaget"** och **"Behåll min text"**.
 
-**Vem texten är till för:** underlaget till modellen säger uttryckligen vilket fält texten ska stå i och vem som läser den.
-- I "Första intrycket" får modellen gärna utveckla rummet, ljuden och personernas kroppsspråk.
-- **Anteckningarna under "Bara du vet" skickas märkta som författarens hemligheter, med förbud mot att avslöja dem.** Emma får inte bli "den utvalda" i spelarens text.
-- **Inget som ligger framåt i berättelsen får hända i förväg.** "Emma ser på hans knutna hand" får inte bli "Emma tar emot halsbandet" innan spelaren har valt att ge henne det.
+**Författarens text byts bara ut vid "Använd förslaget".** Allt sparas medan författaren skriver, så ett klick för att prova en formulering får aldrig ersätta en öppning som författaren tycker om:
+- **"Ändra förslaget"** gör förslaget redigerbart i bubblan. Författarens egen text i svarsfältet är orörd. Bubblan visar då "Använd den här texten" och "Avbryt".
+- **"Använd förslaget"** (eller "Använd den här texten") är ögonblicket då svarsfältets text byts ut. Den tidigare texten går att få tillbaka med Ångra (Ctrl+Z) i fältet, och med "Ångra" i en kort notis: "Din text ersattes · Ångra".
+- **"Behåll min text"** och Esc stänger bubblan utan att något ändras.
 
-**Kontrollen:**
-- Motorn kontrollerar förslaget som `checkMentions` gör i Storyboard (`storyboard-ai.sv.md`). Nämner förslaget en person eller ett föremål som inte finns i scenen, varnas författaren.
-- Hemligheter och händelser framåt är svårare att fånga med en kontroll. Där gäller regeln i underlaget, och författaren avgör, eftersom inget används utan att hen väljer det.
+**Spelarens perspektiv styr underlaget.** Det säkra sättet att inte avslöja något är att modellen aldrig får veta det, inte att försöka hitta läckor i efterhand. En namnkontroll kan hitta "jättespindeln", men "åtta ben rör sig ovanför dig" avslöjar lika mycket.
+
+För en text som spelaren läser, som första intrycket, en följd eller en replik, får modellen som standard **bara det spelaren får veta just då**:
+- platsen och det spelaren kan se där
+- personerna som är synliga när scenen börjar, med det spelaren kan veta om dem
+- föremålen som är synliga
+- författarens egen text i fältet, och önskan.
+
+Modellen får **inte**:
+- "Mina anteckningar" och svaret på frågan om hemligheter (`secrets`)
+- dolda personer och föremål
+- det som händer längre fram: senare scener, följder som spelaren inte har valt än, och hela idén som den är skriven.
+
+Underlaget säger också vilket fält texten ska stå i. I "Första intrycket" får modellen gärna utveckla rummet, ljuden och personernas kroppsspråk, men inte låta något hända som spelaren inte har valt. "Emma ser på hans knutna hand" får inte bli "Emma tar emot halsbandet".
+
+För texter som bara författaren läser, som idén och anteckningarna, får modellen hela underlaget.
+
+**Det som visas om kontrollen.** Guiden lovar inte att ett förslag är fritt från avslöjanden. Raden "Avslöjar inget ur dina anteckningar" finns inte. Det som finns kvar:
+- Motorn varnar, som `checkMentions` i Storyboard (`storyboard-ai.sv.md`), när förslaget nämner en person eller ett föremål som inte finns i scenen. Det fångar förslag som hittar på saker, inte hemligheter.
+- Om författarens egen text nämner en dold person, gäller varningen från `scene-cast-media.sv.md`. Texten visas som den är skriven.
 
 **Samma maskineri som i Storyboard.** "Utveckla texten" i `storyboard-ai.sv.md` gör samma sak i Storyboard, med före och efter och samma tre val. Guiden och Storyboard använder samma funktion och samma bubbla, så att det fungerar likadant på båda ställena.
 
@@ -255,11 +279,11 @@ Resultatet kan ändra beslutet innan något byggs.
 1. Stegvisaren visar rätt steg för `idea`, `role`, `place`, `arrival`, `action` och `outcome`, och ett överhoppat steg som en ring. Ett klick öppnar rätt fråga.
 2. "Alla steg klara" visas bara när dagens kontroll säger att öppningen går att spela.
 3. Ingen fråga återger ett helt svar.
-4. "Så här möter spelaren det" visar hela texten och aldrig en dold person. "Förhandsvisa öppningen" fungerar innan öppningen är spelbar, och "Tillbaka och skriv" ger fokus i fältet.
+4. "Så här möter spelaren det" visar hela texten. Förhandsvisningen visar varken en dold person eller en handling som kräver en upptäckt, till exempel "Attackera jättespindeln", och använder spelvyns egna funktioner för synlighet. "Förhandsvisa öppningen" fungerar innan öppningen är spelbar, och "Tillbaka och skriv" ger fokus i fältet.
 5. "Mina anteckningar": hemligheten under "Bara du vet" syns aldrig i förhandsvisningen eller i spelet, och "Ändra" öppnar rätt fråga.
 6. Inget flyttar sig när ett förslag öppnas eller stängs, eller när följeslagaren tonas ner. Testet mäter elementens lägen före och efter.
-7. Förslaget: knappens namn följer om fältet är tomt. "Använd", "Ändra" och "Behåll" gör det de säger. En önskan ger ett nytt förslag.
-8. Underlaget till modellen märker anteckningarna som hemliga, och kontrollen varnar när förslaget nämner en person eller ett föremål som inte finns i scenen.
+7. Förslaget: knappens namn följer om fältet är tomt. "Ändra förslaget" redigerar i bubblan och lämnar svarsfältet orört. Bara "Använd förslaget" byter ut texten, och "Ångra" ger tillbaka den. "Behåll min text" och Esc ändrar ingenting. En önskan ger ett nytt förslag.
+8. Underlaget till modellen för en text som spelaren läser innehåller inte anteckningarna, `secrets`, dolda personer eller föremål, eller senare scener. Testet läser själva underlaget. Kontrollen varnar när förslaget nämner en person eller ett föremål som inte finns i scenen.
 9. Följeslagarens replik följer läget i tabellen, och går tillbaka till förslaget att förhandsvisa när texten ändras efter en förhandsvisning.
 10. "None" visar textrutan, och "Visa mindre hjälp" döljer replikerna.
 11. Introduktionen visas en gång, och inte alls för den som har gjort ett val i Inställningar.
