@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "../../src/ui/App";
 import { IndexedDBRepository } from "@persistence/IndexedDBRepository";
+import { newGuideInterview } from "../../src/library/guideInterview";
 
 let root: Root, container: HTMLDivElement;
 
@@ -143,4 +144,93 @@ it("without the guide open the logo works as before", async () => {
   await click(logo());
   expect(container.querySelector(".sb-home")).toBeTruthy();
   expect(byLabel("kaampi Explore home")).toBeTruthy();
+});
+
+it("previews Emma's full opening and keeps only the chosen wording after closing with the logo", async () => {
+  const original = "Emma sees the necklace in your hand.\n\nRain taps against the windows.";
+  const proposed = "Emma’s gaze settles on the necklace. Rain rattles the window.";
+  const chosen = "Emma looks down at the necklace.\n\nRain drums on the glass.";
+  const draft = newGuideInterview("en");
+  draft.question = "arrival";
+  draft.subject = "opening";
+  draft.premise = "Emma is the only heir.";
+  draft.secrets = "She traded away the lighthouse.";
+  draft.opening.place.name = "The inn";
+  const repo = new IndexedDBRepository();
+  await repo.saveGuideInterview(draft, undefined);
+
+  const requests: string[] = [];
+  const fallback = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const address = String(input);
+    if (address.endsWith("/api/tags")) return Response.json({ models: [{ name: "guide:latest" }] });
+    if (address.endsWith("/api/show")) return Response.json({ capabilities: ["completion"] });
+    if (address.endsWith("/api/chat")) {
+      requests.push(String(init?.body));
+      return new Response(
+        [
+          JSON.stringify({ message: { content: proposed } }),
+          JSON.stringify({ done: true, done_reason: "stop" }),
+          "",
+        ].join("\n"),
+      );
+    }
+    return fallback(input, init);
+  });
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await act(async () => root.render(<App />));
+  await waitFor(() => !!container.querySelector(".sb-home"), "home with Ollama");
+
+  const button = (label: string) => {
+    const found = byLabel(label);
+    expect(found, label).toBeTruthy();
+    return found!;
+  };
+  const openingPreview = () =>
+    container.querySelector("dialog[open] .guide-opening-text")?.textContent;
+  const suggestionCopy = () => container.querySelector<HTMLTextAreaElement>(".text-suggestion__copy")!;
+  const ask = async () => {
+    await click(button("✦ Develop with AI"));
+    await waitFor(
+      () => container.querySelector(".text-suggestion blockquote")?.textContent === proposed,
+      "AI suggestion",
+    );
+  };
+
+  await openGuide();
+  await waitFor(() => !!byLabel("✦ Suggest an opening"), "AI connection");
+  await type(answerField(), original);
+  await click(button("Preview the opening"));
+  expect(openingPreview()).toBe(original);
+  await click(button("Back to writing"));
+  expect(document.activeElement).toBe(answerField());
+  expect(requests).toHaveLength(0);
+
+  await ask();
+  expect(requests[0]).toContain("Emma sees the necklace");
+  expect(requests[0]).not.toContain(draft.premise);
+  expect(requests[0]).not.toContain(draft.secrets);
+  await click(button("Edit the suggestion"));
+  await type(suggestionCopy(), chosen);
+  expect(answerField().value).toBe(original);
+  expect((await repo.loadGuideInterview())?.opening.arrival).toBe(original);
+  await click(button("Keep my text"));
+  expect(answerField().value).toBe(original);
+
+  await ask();
+  await click(button("Edit the suggestion"));
+  await type(suggestionCopy(), chosen);
+  await click(button("Use the suggestion"));
+  expect(answerField().value).toBe(chosen);
+  await click(logo());
+  await waitFor(() => !guideOpen(), "guide closed by the logo");
+  await openGuide();
+  expect(answerField().value).toBe(chosen);
+  await click(button("Preview the opening"));
+  expect(openingPreview()).toBe(chosen);
+  const saved = await repo.loadGuideInterview();
+  expect(saved?.opening.place).toEqual(draft.opening.place);
+  expect(saved?.secrets).toBe(draft.secrets);
+  await repo.close();
 });

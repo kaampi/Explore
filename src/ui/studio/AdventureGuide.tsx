@@ -37,6 +37,7 @@ import {
   type WorldPart,
 } from "./GuidePlanEditor";
 import { GuideAssistant } from "./GuideAssistant";
+import { GuideArrivalSuggestion } from "./GuideArrivalSuggestion";
 import { GuideImagePlan } from "./GuideImagePlan";
 import { Button } from "../components/Button";
 import {
@@ -618,6 +619,12 @@ function GuideWorkspace({
             multiline
             change={(arrival) => edit({ opening: { ...draft.opening, arrival } })}
           />
+          <GuideArrivalSuggestion
+            key={draft.revision}
+            draft={draft}
+            edit={edit}
+            fieldId={arrivalId}
+          />
           {arrivalSuggestion && (
             <button
               type="button"
@@ -840,24 +847,26 @@ function GuideWorkspace({
                 <fieldset disabled={busy || conflict} className="guide-answer">
                   {questionBody}
                 </fieldset>
-                <GuideAssistant
-                  key={JSON.stringify([
-                    draft.id,
-                    question,
-                    assistantChoice?.id,
-                    question === "outcome" ? assistantChoice?.label : undefined,
-                    question === "world" ? worldPart : undefined,
-                  ])}
-                  draft={draft}
-                  question={question}
-                  choice={assistantChoice}
-                  worldPart={question === "world" ? worldPart : undefined}
-                  disabled={busy || conflict}
-                  edit={(change) => {
-                    if (question === "outcome") setOutcomeId(assistantChoice?.id);
-                    edit(change);
-                  }}
-                />
+                {question !== "arrival" && (
+                  <GuideAssistant
+                    key={JSON.stringify([
+                      draft.id,
+                      question,
+                      assistantChoice?.id,
+                      question === "outcome" ? assistantChoice?.label : undefined,
+                      question === "world" ? worldPart : undefined,
+                    ])}
+                    draft={draft}
+                    question={question}
+                    choice={assistantChoice}
+                    worldPart={question === "world" ? worldPart : undefined}
+                    disabled={busy || conflict}
+                    edit={(change) => {
+                      if (question === "outcome") setOutcomeId(assistantChoice?.id);
+                      edit(change);
+                    }}
+                  />
+                )}
                 {(question === "arrival" || question === "action" || question === "outcome") && (
                   <Button
                     className="guide-open-preview"

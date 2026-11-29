@@ -216,6 +216,7 @@ it("creates a writer's own playable opening with local help and keeps the respon
     const secret = "Emma vet vem som tog väskan.";
     await view.fill("Ankomst", original);
     await view.fill("Bara du vet", secret);
+    expect(view.host.querySelector(".text-suggest-button")).toBeNull();
     expect(view.host.querySelector(".guide-plan .guide-opening-text")?.textContent).toBe(original);
     await view.click("Förhandsvisa öppningen");
     const dialog = view.host.querySelector<HTMLDialogElement>("dialog[open]")!;
