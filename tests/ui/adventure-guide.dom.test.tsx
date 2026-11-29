@@ -810,7 +810,11 @@ it("keeps a synopsis, reused place and a deferred question across close and reop
     );
     expect(view.host.querySelector(".guide-original")?.textContent).toBe(premise);
     expect(view.field("Befintlig plats", ".guide-plan").value).toBe(place.id);
-    await view.click("Något att göra, överhoppat", ".guide-progress");
+    const skipped = view.host.querySelector<HTMLButtonElement>(
+      '.guide-progress li[data-status="deferred"] button',
+    )!;
+    expect(skipped.textContent).toContain("Något att göra");
+    await act(async () => skipped.click());
     await view.fill("Handling", "Läs liggaren");
     await view.click("Nästa");
     await view.fill("Följd", "Din syster skrev in sig i går.");
