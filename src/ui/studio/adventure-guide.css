@@ -15,12 +15,12 @@
 
 .guide-toolbar {
   justify-content: space-between;
-  margin-block: 1rem;
+  margin-block: 0 1rem;
 }
 
 .guide-columns {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
   align-items: start;
   gap: clamp(1rem, 3vw, 2rem);
 }
@@ -39,12 +39,148 @@
   top: 1rem;
 }
 
-.adventure-guide button:not(.sb-button) {
+.adventure-guide button:not(.sb-button, .ui-button) {
   color: var(--text);
   background: var(--panel-raised);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 0.45rem 0.7rem;
+}
+
+.guide-muted,
+.guide-progress li[data-status="upcoming"] {
+  color: var(--text-dim);
+}
+
+.guide-question > h2 {
+  font-size: clamp(1.4rem, 3vw, 2.35rem);
+  line-height: 1.16;
+  margin-block: 0 1rem;
+}
+
+.guide-plan h2,
+.guide-opening-dialog h2 {
+  margin: 0;
+}
+
+.guide-progress {
+  margin-block-end: 1.25rem;
+}
+
+.guide-progress ol {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.4rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.guide-progress li button,
+.guide-step-label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  text-align: start;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.35rem;
+  box-sizing: border-box;
+}
+
+.guide-step-marker {
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--panel);
+  flex: 0 0 1.4rem;
+  min-height: 1.4rem;
+  font-size: 0.8rem;
+}
+
+.guide-progress li[data-status="current"] .guide-step-marker {
+  color: var(--bg);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.guide-open-preview {
+  margin-block: 0.35rem 0.75rem;
+}
+
+.guide-opening-preview {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.guide-opening-place {
+  font-weight: 600;
+}
+
+.guide-opening-image {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 18rem;
+  border-radius: var(--radius-sm);
+  object-fit: contain;
+  margin-block-start: 1rem;
+}
+
+.guide-opening-text {
+  font: 1.125rem/1.65 var(--font-dialogue);
+  white-space: pre-wrap;
+}
+
+.guide-answer:has(.visually-hidden) textarea {
+  min-block-size: 9rem;
+  font: 1.125rem/1.65 var(--font-dialogue);
+}
+
+.guide-notes,
+.guide-overview {
+  border-top: 1px solid var(--border-soft);
+  margin-block-start: 1.25rem;
+  padding-block-start: 0.75rem;
+}
+
+.guide-notes summary,
+.guide-overview summary,
+.guide-answer summary {
+  cursor: pointer;
+}
+
+.guide-notes ul {
+  overflow-wrap: anywhere;
+}
+
+.sb-dialog.sb-dialog--bare:has(.guide-opening-dialog) {
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 0;
+}
+
+.guide-opening-dialog {
+  max-inline-size: 52rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 5vw, 3rem);
+}
+
+.guide-opening-dialog > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--border);
+  padding-block-end: 1rem;
 }
 
 .adventure-guide button[aria-pressed="true"] {
@@ -123,6 +259,10 @@
 }
 
 @media (max-width: 48rem) {
+  .guide-progress ol {
+    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  }
+
   .guide-mobile-tabs {
     display: flex;
     gap: 0.4rem;

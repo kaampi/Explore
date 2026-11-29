@@ -113,9 +113,11 @@ function mountGuide(
     });
   }
   async function reveal(label: string) {
-    const details = host.querySelector<HTMLDetailsElement>(".guide-plan details")!;
+    const overview = host.querySelector<HTMLDetailsElement>(".guide-overview")!;
+    if (!overview.open) await act(async () => overview.querySelector("summary")!.click());
+    const details = overview.querySelector<HTMLDetailsElement>(".guide-editor details")!;
     if (!details.open) await act(async () => details.querySelector("summary")!.click());
-    await click(label, ".guide-plan details");
+    await click(label, ".guide-overview .guide-editor details");
   }
   return {
     host,
@@ -206,7 +208,26 @@ it("creates a writer's own playable opening with local help and keeps the respon
     await view.click("Nästa");
     await view.fill("Platsens namn", "Stationen", ".guide-question");
     await view.click("Nästa");
-    await view.fill("Ankomst", "En väska står ensam vid bänken.");
+    expect(view.host.querySelector('[aria-current="step"]')?.textContent).toContain(
+      "Första intrycket",
+    );
+    const original = "En väska står ensam vid bänken.\n\nRegnet slår mot rutorna.";
+    const arrival = "En väska står ensam vid bänken.\n\nSam hör en dörr öppnas bakom sig.";
+    const secret = "Emma vet vem som tog väskan.";
+    await view.fill("Ankomst", original);
+    await view.fill("Bara du vet", secret);
+    expect(view.host.querySelector(".guide-plan .guide-opening-text")?.textContent).toBe(original);
+    await view.click("Förhandsvisa öppningen");
+    const dialog = view.host.querySelector<HTMLDialogElement>("dialog[open]")!;
+    expect(dialog.querySelector(".guide-opening-text")?.textContent).toBe(original);
+    expect(dialog.textContent).not.toContain(secret);
+    expect(await repo.listCampaigns()).toHaveLength(0);
+    await view.click("Tillbaka och skriv");
+    expect(document.activeElement).toBe(view.field("Ankomst"));
+    await view.fill("Ankomst", arrival);
+    await view.click("Förhandsvisa öppningen");
+    expect(view.host.querySelector("dialog[open] .guide-opening-text")?.textContent).toBe(arrival);
+    await view.click("Tillbaka och skriv");
     await view.click("Nästa");
     await view.click("Be någon om hjälp");
     await view.click("Nästa");
@@ -217,12 +238,12 @@ it("creates a writer's own playable opening with local help and keeps the respon
     await view.click("Hjälp mig hitta på");
     await view.click("Personen vill ha något i gengäld.");
     await view.fill("Följd", "Perrongvärden ber Sam hålla upp dörren.");
-    await view.click("Spelplan", ".guide-mobile-tabs");
+    await view.click("Spelarens sida", ".guide-mobile-tabs");
     expect(view.host.querySelector(".guide-columns")?.getAttribute("data-pane")).toBe("plan");
     expect(view.field("Följd i spelplanen").value).toBe("Perrongvärden ber Sam hålla upp dörren.");
     await view.click("Spelflöde");
     expect(view.host.querySelector(".guide-plan")?.textContent).toContain("Perrongvärden ber Sam");
-    await view.click("Guide", ".guide-mobile-tabs");
+    await view.click("Frågan", ".guide-mobile-tabs");
     expect(view.field("Följd").value).toBe("Perrongvärden ber Sam hålla upp dörren.");
     await view.click("Nästa");
     await view.click("Granska och skapa äventyr");
@@ -236,10 +257,13 @@ it("creates a writer's own playable opening with local help and keeps the respon
     await view.until(() => expect(view.host.textContent).toContain("Äventyret är sparat"));
     const [campaign] = await repo.listCampaigns();
     expect(await repo.listCampaigns()).toHaveLength(1);
+    expect(campaign?.playerIntro).toBe(arrival);
     await view.click("Provspela från början");
     await view.until(() => expect(view.onStart).toHaveBeenCalledTimes(1));
     const [session] = view.onStart.mock.calls[0]!;
     expect(session.sceneId).toBe(campaign?.startSceneId);
+    expect(session.encounter?.definition.description).toBe(arrival);
+    expect(JSON.stringify(session)).not.toContain(secret);
     const engine = new StateEngine(session, new EventLog());
     const game = session.encounter!;
     const interaction = game.definition.interactions[0]!;
@@ -762,7 +786,7 @@ it("keeps a synopsis, reused place and a deferred question across close and reop
     await view.reveal("Öppning");
     await view.fill("Spelarens roll", "Tilde", ".guide-plan");
     await view.fill("Befintlig plats", place.id, ".guide-plan");
-    await view.click("Guide", ".guide-mobile-tabs");
+    await view.click("Frågan", ".guide-mobile-tabs");
     await view.click("Nästa");
     await view.click("Gör öppningen spelbar");
     expect(view.host.querySelector(".guide-question h2")?.textContent).toBe(
