@@ -790,7 +790,7 @@ it("keeps a synopsis, reused place and a deferred question across close and reop
     await view.click("Nästa");
     await view.click("Gör öppningen spelbar");
     expect(view.host.querySelector(".guide-question h2")?.textContent).toBe(
-      "Vad lägger spelaren märke till först?",
+      "Vad ser och hör spelaren när hen kommer in?",
     );
     await view.fill("Ankomst i spelplanen", "En liggare ligger uppslagen.", ".guide-plan");
     await view.click("Nästa");
@@ -810,7 +810,7 @@ it("keeps a synopsis, reused place and a deferred question across close and reop
     );
     expect(view.host.querySelector(".guide-original")?.textContent).toBe(premise);
     expect(view.field("Befintlig plats", ".guide-plan").value).toBe(place.id);
-    await view.click("Vad skulle spelaren kunna prova här?", ".guide-question");
+    await view.click("Något att göra, överhoppat", ".guide-progress");
     await view.fill("Handling", "Läs liggaren");
     await view.click("Nästa");
     await view.fill("Följd", "Din syster skrev in sig i går.");
