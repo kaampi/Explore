@@ -5,3 +5,4 @@ src-tauri/
 public/
 package-lock.json
 *.md
+docs/review/*.html
