@@ -894,7 +894,7 @@ function GuideWorkspace({
                   return topic && outstandingQuestions(draft, topic).includes(question) ? (
                     <button
                       type="button"
-                      key={key}
+                      key={question}
                       disabled={busy || conflict}
                       onClick={() => focusQuestion(question)}
                     >
