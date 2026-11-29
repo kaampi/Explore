@@ -1,5 +1,6 @@
 import type { Session } from "../state/StateSchema";
 import { SessionNotIdleError } from "../session/SessionStateMachine";
+import { applyDiscoveryFlags } from "./EncounterEngine";
 import { currentFlags } from "./AdventureEngine";
 import type { CutscenePlacement } from "./CutsceneSchema";
 
@@ -96,31 +97,35 @@ export function finishCutscene(session: Session, id: string): Session {
           : 0,
       ),
     ) + 1;
+  // A person the film reveals is found now, as by an action: once, and with a fight if she attacks.
+  const encounter = session.encounter
+    ? applyDiscoveryFlags(
+        session.encounter,
+        cutscene.setsFlags,
+        `cutscene-${id}-${session.stateVersion}`,
+      )
+    : undefined;
+  // The player is told once, when the film ends, in the story where the film was told.
+  const discovery =
+    session.encounter && encounter && encounter.history.length > session.encounter.history.length
+      ? encounter.history.at(-1)!.text
+      : "";
+  const filmShown = !!(cutscene.showInStory && film);
   const next: Session = {
     ...session,
     stateVersion: session.stateVersion + 1,
     storyFlags: [...new Set([...session.storyFlags, ...cutscene.setsFlags])],
-    ...(session.encounter
-      ? {
-          encounter: {
-            ...session.encounter,
-            state: {
-              ...session.encounter.state,
-              flags: [...new Set([...session.encounter.state.flags, ...cutscene.setsFlags])],
-            },
-          },
-        }
-      : {}),
+    ...(encounter ? { encounter } : {}),
     adventure: {
       ...run,
       cutscenesPending: run.cutscenesPending.slice(1),
       cutscenesSeen: [...run.cutscenesSeen, id],
       clockMinutes: run.clockMinutes + (cutscene.minutes ?? 0),
     },
-    conversation:
-      cutscene.showInStory && film
+    conversation: [
+      ...session.conversation,
+      ...(filmShown
         ? [
-            ...session.conversation,
             {
               turn,
               role: "character",
@@ -129,7 +134,22 @@ export function finishCutscene(session: Session, id: string): Session {
               cutsceneId: id,
             },
           ]
-        : session.conversation,
+        : []),
+      ...(discovery
+        ? [
+            {
+              turn: filmShown ? turn + 1 : turn,
+              role: "character",
+              toldBy: "narrator",
+              content: discovery,
+              // It belongs to the film that set it off, so the films queued behind it and the
+              // arrival that waits for them keep their order and their time.
+              cutsceneId: id,
+              discovery: true,
+            },
+          ]
+        : []),
+    ],
   };
   const queued = queueCutscenes(next, dueCutscenes(session, next));
   const arrived = queued.adventure;

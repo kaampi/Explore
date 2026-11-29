@@ -10,6 +10,7 @@ import {
   type EncounterState,
   type ActionCheck,
 } from "./EncounterSchema";
+import { actorRevealed } from "./itemVisibility";
 import { canMove, connected, distance, findPath, lineOfSight } from "./geometry";
 import { encounterRules, type RulesAdapter } from "./rules";
 import { describeEvents, actionLabel } from "./narration";
@@ -31,10 +32,20 @@ export function hostile(d: EncounterDefinition, a: Actor, b: Actor) {
   );
 }
 export function opponents(d: EncounterDefinition, s: EncounterState, actor: Actor) {
-  return Object.values(s.actors).filter((other) => active(other) && hostile(d, actor, other));
+  return Object.values(s.actors).filter(
+    (other) => active(other) && actorRevealed(s, other) && hostile(d, actor, other),
+  );
 }
+/**
+ * The fight is over when no opponent who is in it is left. Someone found while the fight was going
+ * who waits is not in the fight, so she does not keep it going.
+ */
 export function combatOver(d: EncounterDefinition, s: EncounterState) {
-  return opponents(d, s, s.actors[d.playerId]!).length === 0;
+  const inFight = s.phase === "combat" && s.initiative ? new Set(s.initiative.order) : undefined;
+  return (
+    opponents(d, s, s.actors[d.playerId]!).filter((other) => !inFight || inFight.has(other.id))
+      .length === 0
+  );
 }
 /** Validate authored references on load as well as before a command; no model output becomes scene data. */
 export function validateEncounter(game: EncounterGame) {
@@ -185,6 +196,7 @@ export function attackBlock(
     return "Unknown actor, target or weapon.";
   if (!active(actor)) return "That actor cannot act.";
   if (!weaponReady(actor)) return "That actor must ready a weapon before attacking.";
+  if (!actorRevealed(s, target)) return "Unknown actor, target or weapon.";
   if (!hostile(d, actor, target)) return "That character is not a hostile target.";
   if (target.hp === 0) return "That opponent is already incapacitated.";
   if (target.disposition === "fled") return "That opponent has left the fight.";
@@ -535,6 +547,95 @@ function automaticTurns(
     advanceCursor(d, s);
   }
 }
+/** The people who are hidden right now. */
+function hiddenIds(s: EncounterState): Set<string> {
+  return new Set(
+    Object.values(s.actors)
+      .filter((a) => !actorRevealed(s, a))
+      .map((a) => a.id),
+  );
+}
+/** Someone who joins a fight that is already going takes a turn after the ones already in it. */
+function joinCombat(
+  d: EncounterDefinition,
+  s: EncounterState,
+  actor: Actor,
+  rng: () => number,
+  adapters?: readonly RulesAdapter[],
+) {
+  if (!s.initiative || s.initiative.order.includes(actor.id)) return;
+  s.initiative.order.push(actor.id);
+  s.initiative.rolls[actor.id] = encounterRules(d, adapters).initiative(rng);
+  resetActor(d, actor);
+}
+/**
+ * Whoever was hidden and no longer is has been found: say so once. A found person who attacks
+ * on being found joins a fight that is already going; the fight is started by the caller when none is.
+ */
+function revealFound(
+  d: EncounterDefinition,
+  s: EncounterState,
+  hiddenBefore: Set<string>,
+  out: EncounterOutput,
+  rng: () => number,
+  adapters?: readonly RulesAdapter[],
+): Actor[] {
+  const found = Object.values(s.actors).filter(
+    (a) => hiddenBefore.has(a.id) && actorRevealed(s, a),
+  );
+  for (const person of found) out.events.push({ kind: "revealed", actorId: person.id });
+  if (s.phase === "combat")
+    for (const person of found)
+      if (
+        person.onReveal === "attack" &&
+        active(person) &&
+        hostile(d, s.actors[d.playerId]!, person)
+      )
+        joinCombat(d, s, person, rng, adapters);
+  return found;
+}
+/**
+ * Facts set outside an action, for example by a cut-scene. A person they reveal is found the same
+ * way as by an action outcome: once, with the notice, and a person who attacks on being found
+ * starts or joins the fight. Facts already set change nothing.
+ */
+export function applyDiscoveryFlags(
+  current: EncounterGame,
+  flags: readonly string[],
+  requestId: string,
+  rng: () => number = Math.random,
+  adapters?: readonly RulesAdapter[],
+): EncounterGame {
+  const game = structuredClone(current),
+    { definition: d, state: s } = game;
+  const hiddenBefore = hiddenIds(s);
+  for (const flag of flags) if (!s.flags.includes(flag)) s.flags.push(flag);
+  const out = output();
+  const found = revealFound(d, s, hiddenBefore, out, rng, adapters);
+  if (found.length === 0) return game;
+  const player = s.actors[d.playerId]!;
+  if (
+    s.phase !== "combat" &&
+    s.phase !== "complete" &&
+    s.phase !== "defeated" &&
+    found.some((person) => person.onReveal === "attack") &&
+    opponents(d, s, player).length > 0
+  )
+    startEncounterCombat(d, s, out, rng, adapters);
+  s.revision++;
+  game.history.push({
+    id: requestId,
+    revision: s.revision,
+    label: "Discovery",
+    text: describeEvents(d, s, out.events),
+    combat: s.phase === "combat",
+    checks: out.checks,
+    presentation: out.presentation,
+    events: out.events,
+    turns: out.turns,
+  });
+  return validateEncounter(EncounterGameSchema.parse(game));
+}
 export function startEncounterCombat(
   d: EncounterDefinition,
   s: EncounterState,
@@ -547,7 +648,11 @@ export function startEncounterCombat(
     actors = Object.values(s.actors).filter(
       (a) =>
         active(a) &&
-        (a.id === d.playerId || Object.values(s.actors).some((b) => active(b) && hostile(d, a, b))),
+        actorRevealed(s, a) &&
+        (a.id === d.playerId ||
+          Object.values(s.actors).some(
+            (b) => active(b) && actorRevealed(s, b) && hostile(d, a, b),
+          )),
     );
   // Ties are stable and favour the player; all other actors keep their authored order.
   actors.sort((a, b) => Number(b.id === d.playerId) - Number(a.id === d.playerId));
@@ -716,12 +821,15 @@ export function resolveEncounterAction(
       );
     }
     if (action.kind === "interaction") {
+      const hiddenBefore = hiddenIds(s);
       const outcome = performInteraction(d, s, action.interactionId, out, rng, adapters);
-      const fightBreaksOut = outcome.effects.some((effect) => effect.kind === "start-combat");
-      const someoneToFight = Object.values(s.actors).some(
-        (other) => active(other) && hostile(d, actor, other),
-      );
-      if (fightBreaksOut && someoneToFight) startEncounterCombat(d, s, out, rng, adapters);
+      // Reveal is the event of the fact being set: once, in the action that sets it.
+      const found = revealFound(d, s, hiddenBefore, out, rng, adapters);
+      const fightBreaksOut =
+        outcome.effects.some((effect) => effect.kind === "start-combat") ||
+        found.some((person) => person.onReveal === "attack");
+      if (fightBreaksOut && s.phase !== "combat" && opponents(d, s, actor).length > 0)
+        startEncounterCombat(d, s, out, rng, adapters);
     }
     if (action.kind === "look") out.events.push({ kind: "look", actorId: actor.id });
     if (
