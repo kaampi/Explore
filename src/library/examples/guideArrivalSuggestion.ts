@@ -4,8 +4,8 @@ import type { SuggestionInput } from "../textSuggestion";
 /**
  * An example of how the guide connects the first impression of the opening ("Första intrycket", the
  * `arrival` question) to the shared text suggestion (`useTextSuggestion`). It follows the guide's own
- * draft, `GuideInterview`: the text is `draft.opening.arrival`, the idea is `draft.premise`, and the
- * author's notes are one string, `draft.secrets`. It is checked by the compiler and by a test, so it
+ * draft, `GuideInterview`: the text is `draft.opening.arrival`, and the author's notes are one string,
+ * `draft.secrets`. The idea (`draft.premise`) stays out of what the model gets. It is checked by the compiler and by a test, so it
  * does not drift from the draft. Nothing here is used by the guide until the guide chooses to.
  */
 
@@ -36,8 +36,9 @@ export function arrivalSuggestionInput(
       items: named(draft.items.map((item) => item.name)),
       places: named([place, draft.opening.name]),
     },
+    // Only what the player may know: where they are and who they are. The idea (`draft.premise`) is
+    // the author's and can hold a secret ("Emma is the chosen one"), so it is not sent.
     context: [
-      draft.premise,
       place ? `The place: ${place}` : "",
       draft.role.name.trim() ? `The player is ${draft.role.name.trim()}` : "",
     ].filter((line) => line.trim() !== ""),

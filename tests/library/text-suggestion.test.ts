@@ -37,8 +37,16 @@ describe("what the model is told", () => {
     expect(user).toContain("person: Emma");
   });
 
-  it("sends them marked as secrets, with a ban, only when asked to, and keeps them out of the background", () => {
-    const { user, system } = suggestionMessages(input({ shareSecrets: true }));
+  it("never sends them for a text the player reads, even when asked to share them", () => {
+    const asked = suggestionMessages(input({ shareSecrets: true }));
+    expect(asked.user).not.toContain("chosen one");
+    expect(asked.user).not.toContain("AUTHOR'S SECRETS");
+    expect(asked.system).not.toMatch(/secrets/i);
+  });
+
+  it("sends them marked as secrets, with a ban, only for the author's own text and only when asked to", () => {
+    expect(suggestionMessages(input({ reader: "author" })).user).not.toContain("chosen one");
+    const { user, system } = suggestionMessages(input({ reader: "author", shareSecrets: true }));
     expect(user).toContain("AUTHOR'S SECRETS");
     expect(user).toContain("never reveal");
     expect(system).toMatch(/secrets are for the author only/i);
@@ -71,7 +79,12 @@ describe("what the model is told", () => {
 
   it("works without secrets and without any named thing", () => {
     const { user } = suggestionMessages(
-      input({ secrets: [], shareSecrets: true, known: { people: [], items: [], places: [] } }),
+      input({
+        reader: "author",
+        secrets: [],
+        shareSecrets: true,
+        known: { people: [], items: [], places: [] },
+      }),
     );
     expect(user).not.toContain("AUTHOR'S SECRETS");
     expect(user).toContain("nothing named yet");

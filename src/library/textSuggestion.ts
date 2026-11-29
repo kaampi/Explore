@@ -22,7 +22,11 @@ export type SuggestionInput = {
    * secrets, with a ban) only when `shareSecrets` is set, for a text only the author reads.
    */
   secrets: string[];
-  /** Send the notes to the model, marked as secrets. Off unless the author's text is the aim. Default: off. */
+  /**
+   * Send the notes to the model, marked as secrets. Only for a text that the author alone reads
+   * (`reader: "author"`); for a text the player reads it is ignored, so a notes field can never
+   * reach the model by mistake. Default: off.
+   */
   shareSecrets?: boolean;
   /** What exists in the scene. A suggestion may name only these. */
   known: { people: string[]; items: string[]; places: string[] };
@@ -42,6 +46,10 @@ const LANGUAGE_NAME: Record<SuggestionLanguage, string> = {
   en: "English",
   nb: "Norwegian Bokmål",
 };
+
+/** Notes reach the model only when asked for, and never in a text the player reads. */
+const sharesSecrets = (input: SuggestionInput) =>
+  input.shareSecrets === true && input.reader === "author";
 
 const bullets = (lines: string[]) => lines.map((line) => `- ${line}`).join("\n");
 
@@ -65,7 +73,7 @@ export function suggestionMessages(input: SuggestionInput): SuggestionMessages {
     "- Name only the people, things and places that are listed as existing in the scene.",
     "- Nothing that lies ahead in the story may happen yet. Show a person's state, not the choice the player has not made.",
     "- Use only what is listed here. Do not invent facts about who anyone really is or what they hide.",
-    ...(input.shareSecrets
+    ...(sharesSecrets(input)
       ? [
           "- The author's secrets are for the author only. Never state them, hint at them or name them in the text.",
         ]
@@ -80,7 +88,7 @@ export function suggestionMessages(input: SuggestionInput): SuggestionMessages {
     ...input.known.places.map((name) => `place: ${name}`),
   ];
   parts.push(`Exists in the scene:\n${known.length ? bullets(known) : "- nothing named yet"}`);
-  if (input.shareSecrets && input.secrets.length > 0)
+  if (sharesSecrets(input) && input.secrets.length > 0)
     parts.push(
       `AUTHOR'S SECRETS (never reveal, hint at or name these in the text):\n${bullets(input.secrets)}`,
     );
