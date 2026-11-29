@@ -3,6 +3,7 @@ import { Modal } from "../components/Modal";
 import { AppearanceSettingsContent } from "../themes/AppearanceDialog";
 import { ConnectionHelp } from "../connection/ConnectionHelp";
 import { useConnection } from "../connection/ConnectionProvider";
+import { AssistantSettings } from "../mascot/AssistantSettings";
 import { useLanguage } from "../i18n/LanguageProvider";
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
@@ -24,6 +25,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <ConnectionHelp model={preferredModel} onModelChange={chooseModel} />
         </section>
       </div>
+      <AssistantSettings />
       <section className="sb-companion-section" aria-labelledby="companion-settings-title">
         <h3 className="sb-settings-column__title" id="companion-settings-title">
           {t("navCompanions")}

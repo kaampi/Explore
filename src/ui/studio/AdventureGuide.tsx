@@ -54,6 +54,11 @@ type Props = {
   onStart: (session: Session) => Promise<void>;
   openStoryboard?: ((campaignId: string) => void) | undefined;
   onCreated: (campaignId: string) => Promise<void>;
+  /**
+   * A number that goes up each time something outside the guide, such as the logo, asks it to close.
+   * It closes the same way as "Stäng guiden": the writing is saved first.
+   */
+  closeRequest?: number | undefined;
 };
 
 async function readLibrary(repo: IndexedDBRepository): Promise<InterviewLibrary> {
@@ -87,9 +92,16 @@ export function AdventureGuide({
   onStart,
   openStoryboard,
   onCreated,
+  closeRequest,
 }: Props) {
   const t = useTranslate();
   const language = useLanguageControls()?.language ?? "en";
+  // Before the draft has loaded there is nothing to save, so a request closes at once.
+  const firstRequest = useRef(closeRequest);
+  useEffect(() => {
+    if (closeRequest !== firstRequest.current && !loadedRef.current) close();
+  }, [closeRequest]); // eslint-disable-line react-hooks/exhaustive-deps
+  const loadedRef = useRef(false);
   const [loaded, setLoaded] = useState<{
     draft: GuideInterview;
     persisted: boolean;
@@ -100,8 +112,10 @@ export function AdventureGuide({
     let active = true;
     void Promise.all([repo.loadGuideInterview(), readLibrary(repo)]).then(
       ([draft, library]) => {
-        if (active)
+        if (active) {
+          loadedRef.current = true;
           setLoaded({ draft: draft ?? newGuideInterview(language), persisted: !!draft, library });
+        }
       },
       (reason: unknown) => {
         if (active) setError(String(reason));
@@ -130,6 +144,7 @@ export function AdventureGuide({
           onStart={onStart}
           onCreated={onCreated}
           openStoryboard={openStoryboard}
+          closeRequest={closeRequest}
         />
       ) : (
         <p role={error ? "alert" : "status"}>{error || t("cgLoading")}</p>
@@ -148,6 +163,7 @@ function GuideWorkspace({
   onStart,
   openStoryboard,
   onCreated,
+  closeRequest,
 }: Props & { draft: GuideInterview; persisted: boolean; library: InterviewLibrary }) {
   const t = useTranslate();
   const language = useLanguageControls()?.language ?? "en";
@@ -305,6 +321,14 @@ function GuideWorkspace({
       setBusy(false);
     }
   }
+
+  // The logo asks the guide to close: the same as "Stäng guiden", with the writing saved first.
+  const seenRequest = useRef(closeRequest);
+  useEffect(() => {
+    if (closeRequest === seenRequest.current) return;
+    seenRequest.current = closeRequest;
+    void run(async () => close(), !conflict);
+  }, [closeRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const preview = useMemo(() => {
     if (draft.appliedCampaignId) return undefined;

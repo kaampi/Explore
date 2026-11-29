@@ -137,6 +137,7 @@ function SandboxApp() {
   });
   const [loadError, setLoadError] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [guideCloseRequest, setGuideCloseRequest] = useState(0);
   const [view, setView] = useState<
     "home" | "studio" | "play" | "conversations" | "ideas" | "guide"
   >("home");
@@ -448,7 +449,11 @@ function SandboxApp() {
           <button
             type="button"
             className="sb-brand"
-            onClick={() => navigate("home")}
+            onClick={() => {
+              // With the guide open the logo closes it, the same as "Stäng guiden": the writing is saved first.
+              if (view === "home" && guideOpen) setGuideCloseRequest((count) => count + 1);
+              else navigate("home");
+            }}
             aria-label="kaampi Explore home"
           >
             <img
@@ -579,6 +584,7 @@ function SandboxApp() {
               onGuideStoryboard={openGuideStoryboard}
               guideOpen={guideOpen}
               onGuideOpenChange={setGuideOpen}
+              guideCloseRequest={guideCloseRequest}
               conversations={catalog.entries}
               navigationBusy={working}
             />
