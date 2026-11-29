@@ -36,8 +36,16 @@ export function opponents(d: EncounterDefinition, s: EncounterState, actor: Acto
     (other) => active(other) && actorRevealed(s, other) && hostile(d, actor, other),
   );
 }
+/**
+ * The fight is over when no opponent who is in it is left. Someone found while the fight was going
+ * who waits is not in the fight, so she does not keep it going.
+ */
 export function combatOver(d: EncounterDefinition, s: EncounterState) {
-  return opponents(d, s, s.actors[d.playerId]!).length === 0;
+  const inFight = s.phase === "combat" && s.initiative ? new Set(s.initiative.order) : undefined;
+  return (
+    opponents(d, s, s.actors[d.playerId]!).filter((other) => !inFight || inFight.has(other.id))
+      .length === 0
+  );
 }
 /** Validate authored references on load as well as before a command; no model output becomes scene data. */
 export function validateEncounter(game: EncounterGame) {

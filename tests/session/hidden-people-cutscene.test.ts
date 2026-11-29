@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { finishCutscene } from "../../src/game/cutscenes";
 import { cutsceneAdventure } from "../fixtures/cutscenes";
+import { storyRows } from "../../src/ui/play/storyRows";
 import type { Session } from "../../src/state/StateSchema";
 
 /** The film "intro" sets the fact "woke". A hostile person hides until that fact is set. */
@@ -54,5 +55,33 @@ describe("a film that sets the fact a hidden person waits for", () => {
     const next = finish(session, id);
     expect(next.encounter!.history).toHaveLength(before);
     expect(next.encounter!.state.phase).toBe("exploration");
+  });
+});
+
+describe("what the player is told when the film ends", () => {
+  const told = (s: Session) =>
+    storyRows(s)
+      .flatMap((row) => ("text" in row ? [row.text] : []))
+      .filter((text) => text.includes("Du upptäcker: Jättespindeln."));
+
+  for (const mode of ["wait", "attack"] as const) {
+    it(`tells it once in the story, with ${mode === "wait" ? "Waits" : "Attacks"}`, () => {
+      const { session, id } = withHiddenSpider(mode === "attack" ? "attack" : undefined);
+      expect(told(session)).toEqual([]);
+      const next = finish(session, id);
+      expect(told(next)).toHaveLength(1);
+      // The notice is its own line after the film, not a part of the film's text.
+      const rows = storyRows(next);
+      const film = rows.findIndex((row) => row.kind === "cutscene");
+      const notice = rows.findIndex((row) => "text" in row && row.text.includes("Du upptäcker"));
+      expect(film).toBeGreaterThanOrEqual(0);
+      expect(notice).toBeGreaterThan(film);
+    });
+  }
+
+  it("is not told again when the fact was already set", () => {
+    const { session, id } = withHiddenSpider("attack");
+    session.encounter!.state.flags.push("woke");
+    expect(told(finish(session, id))).toEqual([]);
   });
 });

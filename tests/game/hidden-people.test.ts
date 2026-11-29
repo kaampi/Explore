@@ -4,6 +4,7 @@ import { newCharacterTemplate, newObjectTemplate } from "../../src/library/Libra
 import { actorIdFor, addPerson, placeItem, setAttitude } from "../../src/library/sceneParts";
 import {
   actionBlock,
+  active,
   opponents,
   resolveEncounterAction,
   validateEncounter,
@@ -384,10 +385,9 @@ describe("finding someone who attacks while a fight is already going", () => {
     expect(acted).toBe(true);
   });
 
-  it("someone who waits is found without joining the fight", () => {
+  it("someone who waits is found without joining the fight, and does not keep it going", () => {
     const { game, id, search } = setup();
     search.costsAction = false;
-    game.state.actors[id]!.onReveal = undefined;
     delete game.state.actors[id]!.onReveal;
     const bandit = { ...structuredClone(game.state.actors[id]!), id: "bandit", name: "Bandit" };
     delete bandit.requiresFlags;
@@ -402,5 +402,25 @@ describe("finding someone who attacks while a fight is already going", () => {
     } as never);
     expect(found.history.at(-1)!.events.map((e) => e.kind)).toContain("revealed");
     expect(found.state.initiative!.order).not.toContain(id);
+    // Play on until the bandit is beaten: the fight ends, and she is still there to be seen.
+    let play = found;
+    for (let i = 0; i < 60 && play.state.phase === "combat"; i++) {
+      const mine = play.state.initiative!.order[play.state.cursor] === "player";
+      const banditUp = active(play.state.actors.bandit!);
+      play = resolve(
+        play,
+        `go-${i}`,
+        (mine && banditUp
+          ? { kind: "attack", targetId: "bandit", weaponId }
+          : { kind: "end-turn" }) as never,
+        () => 0,
+      );
+    }
+    expect(
+      play.state.actors.bandit!.hp === 0 || play.state.actors.bandit!.disposition !== "active",
+    ).toBe(true);
+    expect(play.state.phase).toBe("exploration");
+    expect(visibleActors(play.state).map((a) => a.id)).toContain(id);
+    expect(play.state.actors[id]!.hp).toBeGreaterThan(0);
   });
 });
