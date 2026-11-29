@@ -8,6 +8,7 @@ import {
   resolveEncounterAction,
   validateEncounter,
 } from "../../src/game/EncounterEngine";
+import { publicCommands, suggestedCommands } from "../../src/game/catalog";
 import { actorRevealed, visibleActors } from "../../src/game/itemVisibility";
 import { describeEvents } from "../../src/game/narration";
 import { speechAddressee } from "../../src/game/dialogue";
@@ -325,5 +326,81 @@ describe("changing what reveals the person", () => {
       (p) => p.characterId === spider.id,
     )!.hidden!.revealedBy;
     expect(factOne).not.toBe(factTwo);
+  });
+});
+
+describe("a conversation about a hidden person", () => {
+  it("is not in the player's list before the discovery, and is there after", () => {
+    const { game, id, spider } = Object.assign(setup(), {});
+    const talk = newOpportunity("Tala med Jättespindeln", "Du säger hej.");
+    talk.counterpartyId = id;
+    game.definition.interactions.push(talk);
+    const labels = (g: EncounterGame) => publicCommands(g).map((command) => command.label);
+    expect(labels(game).join("|")).not.toContain("Jättespindeln");
+    expect(
+      suggestedCommands(game, id)
+        .map((command) => command.label)
+        .join("|"),
+    ).not.toContain("Jättespindeln");
+    game.state.flags.push("spider-found");
+    expect(labels(game)).toContain("Tala med Jättespindeln");
+    expect(spider.name).toBe("Jättespindeln");
+  });
+});
+
+describe("finding someone who attacks while a fight is already going", () => {
+  function inFight() {
+    const { game, id, search } = setup("attack");
+    search.costsAction = false;
+    const bandit = { ...structuredClone(game.state.actors[id]!), id: "bandit", name: "Bandit" };
+    delete bandit.requiresFlags;
+    delete bandit.onReveal;
+    game.state.actors.bandit = bandit;
+    const weaponId = game.state.actors.player!.weapons[0]!;
+    let now = resolve(game, "hit", { kind: "attack", targetId: "bandit", weaponId } as never);
+    // Let the bandit take its turn, so that it is the player's turn again.
+    for (let i = 0; i < 5 && now.state.initiative!.order[now.state.cursor] !== "player"; i++)
+      now = resolve(now, `end-${i}`, { kind: "end-turn" } as never);
+    return { now, id, search };
+  }
+
+  it("the new attacker joins the turn order and takes a turn, and the fight carries on", () => {
+    const { now, id, search } = inFight();
+    expect(now.state.phase).toBe("combat");
+    expect(now.state.initiative!.order).not.toContain(id);
+    const found = resolve(now, "search", {
+      kind: "interaction",
+      interactionId: search.id,
+    } as never);
+    expect(found.history.at(-1)!.events.map((e) => e.kind)).toContain("revealed");
+    expect(found.state.initiative!.order).toEqual(expect.arrayContaining(["player", "bandit", id]));
+    expect(found.state.initiative!.order.filter((x) => x === id)).toHaveLength(1);
+    expect(found.state.phase).toBe("combat");
+    // Ending the turn lets everyone in the fight act, the spider too.
+    const after = resolve(found, "end", { kind: "end-turn" } as never);
+    const acted = after.history
+      .flatMap((entry) => entry.events)
+      .some((event) => "actorId" in event && event.actorId === id && event.kind !== "revealed");
+    expect(acted).toBe(true);
+  });
+
+  it("someone who waits is found without joining the fight", () => {
+    const { game, id, search } = setup();
+    search.costsAction = false;
+    game.state.actors[id]!.onReveal = undefined;
+    delete game.state.actors[id]!.onReveal;
+    const bandit = { ...structuredClone(game.state.actors[id]!), id: "bandit", name: "Bandit" };
+    delete bandit.requiresFlags;
+    game.state.actors.bandit = bandit;
+    const weaponId = game.state.actors.player!.weapons[0]!;
+    let now = resolve(game, "hit", { kind: "attack", targetId: "bandit", weaponId } as never);
+    for (let i = 0; i < 5 && now.state.initiative!.order[now.state.cursor] !== "player"; i++)
+      now = resolve(now, `end-${i}`, { kind: "end-turn" } as never);
+    const found = resolve(now, "search", {
+      kind: "interaction",
+      interactionId: search.id,
+    } as never);
+    expect(found.history.at(-1)!.events.map((e) => e.kind)).toContain("revealed");
+    expect(found.state.initiative!.order).not.toContain(id);
   });
 });

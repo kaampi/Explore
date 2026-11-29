@@ -2,7 +2,7 @@ import type { EncounterAction, EncounterGame } from "./EncounterSchema";
 import { actionBlock } from "./EncounterEngine";
 import { encounterCommands } from "./intention";
 import { actionLabel } from "./narration";
-import { itemRevealed } from "./itemVisibility";
+import { actorRevealed, itemRevealed } from "./itemVisibility";
 
 export type PublicCommand = {
   /** Short number such as "a3". Valid only for the list it came from. */
@@ -22,7 +22,12 @@ function interactionIsSecret(game: EncounterGame, interactionId: string): boolea
   const takesHiddenItem = [...interaction.success.effects, ...interaction.failure.effects].some(
     (effect) => effect.kind === "take-item" && !itemRevealed(game.definition, s, effect.itemId),
   );
-  return missingRequired || excluded || takesHiddenItem;
+  // Someone who is hidden is not named: a conversation or an action about them is not listed at all.
+  const counterparty = interaction.counterpartyId
+    ? s.actors[interaction.counterpartyId]
+    : undefined;
+  const aboutHiddenPerson = !!counterparty && !actorRevealed(s, counterparty);
+  return missingRequired || excluded || takesHiddenItem || aboutHiddenPerson;
 }
 
 function isHiddenSharedDoorAction(game: EncounterGame, action: EncounterAction): boolean {

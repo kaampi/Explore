@@ -1,5 +1,6 @@
 import type { Session } from "../state/StateSchema";
 import { SessionNotIdleError } from "../session/SessionStateMachine";
+import { applyDiscoveryFlags } from "./EncounterEngine";
 import { currentFlags } from "./AdventureEngine";
 import type { CutscenePlacement } from "./CutsceneSchema";
 
@@ -102,13 +103,12 @@ export function finishCutscene(session: Session, id: string): Session {
     storyFlags: [...new Set([...session.storyFlags, ...cutscene.setsFlags])],
     ...(session.encounter
       ? {
-          encounter: {
-            ...session.encounter,
-            state: {
-              ...session.encounter.state,
-              flags: [...new Set([...session.encounter.state.flags, ...cutscene.setsFlags])],
-            },
-          },
+          // A person the film reveals is found now, as by an action: once, and with a fight if she attacks.
+          encounter: applyDiscoveryFlags(
+            session.encounter,
+            cutscene.setsFlags,
+            `cutscene-${id}-${session.stateVersion}`,
+          ),
         }
       : {}),
     adventure: {
