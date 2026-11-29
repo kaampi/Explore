@@ -1,0 +1,101 @@
+/* The assistant: the companion beside a question, and the choice in Settings. Colours only from tokens.css. */
+
+.companion {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+  min-height: 96px;
+  transition: opacity 0.2s ease;
+}
+.companion--quiet {
+  opacity: 0.55;
+}
+@media (prefers-reduced-motion: reduce) {
+  .companion {
+    transition: none;
+  }
+}
+.companion__figure {
+  width: 88px;
+  height: 88px;
+  flex: none;
+  object-fit: contain;
+}
+.companion__bubbles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.companion__bubble,
+.companion__note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-raised);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.companion__note {
+  background: var(--panel);
+  color: var(--text-dim);
+  border-style: dashed;
+}
+.companion__bubble--intro {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  background: var(--panel);
+}
+.companion__bubble--intro p {
+  margin: 0;
+}
+
+.assistant-settings__help {
+  margin: 0 0 var(--space-3);
+  color: var(--text-dim);
+}
+.assistant-settings__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: var(--space-3);
+}
+.assistant-settings__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+.assistant-settings__card[aria-checked="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.assistant-settings__card img,
+.assistant-settings__none {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+}
+.assistant-settings__none {
+  display: grid;
+  place-items: center;
+  font-size: 32px;
+  color: var(--text-faint);
+}
+.assistant-settings__less {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+.assistant-settings__less small {
+  display: block;
+  color: var(--text-dim);
+}

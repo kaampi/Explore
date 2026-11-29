@@ -54,6 +54,7 @@ export function HomeScreen({
   onGuideStoryboard,
   guideOpen: guideOpenFromApp,
   onGuideOpenChange,
+  guideCloseRequest,
   conversations = [],
   navigationBusy = false,
 }: {
@@ -69,6 +70,8 @@ export function HomeScreen({
   /** Whether the adventure guide is open. The app holds it, so that a menu can open it. */
   guideOpen?: boolean | undefined;
   onGuideOpenChange?: ((open: boolean) => void) | undefined;
+  /** Goes up when the logo asks the guide to close. */
+  guideCloseRequest?: number | undefined;
 }) {
   const t = useTranslate();
   const [guideOpenHere, setGuideOpenHere] = useState(false);
@@ -290,6 +293,7 @@ export function HomeScreen({
         onStart={onStart}
         openStoryboard={onGuideStoryboard}
         onCreated={async () => setCampaigns(await repo.listCampaigns())}
+        closeRequest={guideCloseRequest}
       />
     );
   }
