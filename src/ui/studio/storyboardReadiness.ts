@@ -470,6 +470,8 @@ function offeredBeforeFound(
   while (grew) {
     grew = false;
     for (const action of game.definition.interactions) {
+      // An action that is blocked from the scene's start by a fact already set is never on offer.
+      if (action.excludesFlags.some((flag) => game.state.flags.includes(flag))) continue;
       if (offered.has(action.id) || !action.requiresFlags.every((flag) => flags.has(flag)))
         continue;
       offered.add(action.id);

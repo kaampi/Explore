@@ -228,3 +228,33 @@ it("warns about an action that unlocks later but before the discovery, and point
     await done();
   }
 });
+
+it("gives no warning for an action that is blocked from the start by a fact already set", async () => {
+  const { choose, box, done } = await mount();
+  try {
+    const first = box.campaign.scenes[0]!.encounter!.definition.interactions[0]!;
+    await choose("Visibility of Edda", "hidden");
+    await choose("Revealed by action for Edda", first.id);
+    const game = box.campaign.scenes[0]!.encounter!;
+    game.definition.description = "A quiet square.";
+    const look = game.definition.interactions[1]!;
+    delete look.counterpartyId;
+    look.requiresFlags = [];
+    look.label = "Look closer at Edda";
+    look.description = "";
+    const warn = () =>
+      storyboardWarnings(box.campaign, new Set())
+        .filter((w) => w.message.includes("mentions Edda"))
+        .map((w) => w.message);
+    expect(warn().some((m) => m.includes("name of the action"))).toBe(true);
+    // The scene starts with "seen-already" set, and the action cannot be done once it is.
+    game.state.flags.push("seen-already");
+    look.excludesFlags = ["seen-already"];
+    expect(warn()).toEqual([]);
+    // A fact that is not set at the start does not block it.
+    look.excludesFlags = ["not-set"];
+    expect(warn().some((m) => m.includes("name of the action"))).toBe(true);
+  } finally {
+    await done();
+  }
+});
