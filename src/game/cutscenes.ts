@@ -142,6 +142,10 @@ export function finishCutscene(session: Session, id: string): Session {
               role: "character",
               toldBy: "narrator",
               content: discovery,
+              // It belongs to the film that set it off, so the films queued behind it and the
+              // arrival that waits for them keep their order and their time.
+              cutsceneId: id,
+              discovery: true,
             },
           ]
         : []),

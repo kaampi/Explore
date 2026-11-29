@@ -14,6 +14,8 @@ type Turn = {
   content: string;
   actionId?: string;
   cutsceneId?: string;
+  /** The notice of a person a film found: told as plain prose, in the film's place in the queue. */
+  discovery?: boolean;
   adventureSceneId?: string;
   actionSceneId?: string;
   speakerId?: string;
@@ -136,7 +138,7 @@ export function storyRows(
       // What the dice decided is told when they have landed.
       if (held) continue;
       const film = cutscene && films.get(cutscene.filmId);
-      if (film) {
+      if (film && !turn.discovery) {
         rows.push({
           kind: "cutscene",
           key: `t${turn.turn}`,

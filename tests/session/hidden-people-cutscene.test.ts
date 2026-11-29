@@ -1,5 +1,7 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
+import { StateEngine } from "../../src/state/StateEngine";
+import { EventLog } from "../../src/events/EventLog";
 import { finishCutscene } from "../../src/game/cutscenes";
 import { cutsceneAdventure } from "../fixtures/cutscenes";
 import { storyRows } from "../../src/ui/play/storyRows";
@@ -83,5 +85,92 @@ describe("what the player is told when the film ends", () => {
     const { session, id } = withHiddenSpider("attack");
     session.encounter!.state.flags.push("woke");
     expect(told(finish(session, id))).toEqual([]);
+  });
+});
+
+describe("a journey with several films queued, the first of which finds someone", () => {
+  /** The way to the tower queues "road", "bells" and "arrival". "road" sets "heard-the-wind". */
+  function journey(hideSpider: boolean) {
+    const fixture = cutsceneAdventure();
+    const { campaign } = fixture;
+    const [village, tower] = campaign.scenes;
+    if (hideSpider) {
+      const game = tower!.encounter!;
+      const base =
+        game.state.actors[Object.keys(game.state.actors).find((id) => id !== "player")!] ??
+        game.state.actors.player!;
+      game.state.actors.spider = {
+        ...structuredClone(base),
+        id: "spider",
+        name: "Jättespindeln",
+        team: "opponents",
+        control: "npc",
+        position: game.state.actors.player!.position,
+        weapons: [],
+        inventory: [],
+        requiresFlags: ["heard-the-wind"],
+      };
+      game.definition.hostilities.push(["player", "opponents"]);
+    }
+    const engine = new StateEngine(fixture.start(), new EventLog());
+    const act = (interactionId: string) => {
+      const s = engine.getSession();
+      engine.executeEncounterAction({
+        id: crypto.randomUUID(),
+        expectedSceneId: s.adventure!.currentSceneId,
+        expectedRevision: s.encounter!.state.revision,
+        action: { kind: "interaction", interactionId },
+      });
+    };
+    engine.finishCutscene("intro");
+    act(village!.encounter!.definition.interactions[0]!.id);
+    const s = engine.getSession();
+    engine.transitionAdventure({
+      id: crypto.randomUUID(),
+      expectedStateVersion: s.stateVersion,
+      linkId: campaign.sceneLinks[0]!.id,
+    });
+    const queue = engine.getSession().adventure!.cutscenesPending.slice();
+    // Films that a film sets off join the queue; the journey ends when it is empty.
+    for (let i = 0; i < 20 && engine.getSession().adventure!.cutscenesPending.length; i++)
+      engine.finishCutscene(engine.getSession().adventure!.cutscenesPending[0]!);
+    return { session: engine.getSession(), queue };
+  }
+  const kindsOf = (s: Session) =>
+    storyRows(s).map((row) =>
+      row.kind === "cutscene"
+        ? `film:${row.title}`
+        : row.kind === "narrator" && row.text.includes("Du upptäcker")
+          ? "found"
+          : row.kind === "narrator"
+            ? "prose"
+            : row.kind,
+    );
+
+  it("shows the notice right after its film and the arrival after the whole queue", () => {
+    const { session, queue } = journey(true);
+    expect(queue.length).toBeGreaterThan(1);
+    const shown = kindsOf(session);
+    const found = shown.indexOf("found");
+    const films = shown.flatMap((kind, i) => (kind.startsWith("film:") ? [i] : []));
+    expect(found).toBe(films[0]! + 1);
+    // Every film is shown before the arrival text, which is the last line.
+    expect(films.at(-1)!).toBeLessThan(shown.lastIndexOf("prose"));
+    expect(shown.at(-1)).toBe("prose");
+  });
+
+  it("saves the arrival at the time the clock shows, as the same journey without a find does", () => {
+    for (const hide of [false, true]) {
+      const { session } = journey(hide);
+      const run = session.adventure!;
+      expect(run.transitions.at(-1)!.clockMinutes).toBe(run.clockMinutes);
+    }
+  });
+
+  it("the order and the time are the same with and without the find", () => {
+    const withFind = journey(true).session;
+    const without = journey(false).session;
+    expect(withFind.adventure!.clockMinutes).toBe(without.adventure!.clockMinutes);
+    expect(kindsOf(withFind).filter((kind) => kind !== "found")).toEqual(kindsOf(without));
   });
 });
