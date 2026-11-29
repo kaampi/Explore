@@ -15,8 +15,15 @@ export type SuggestionInput = {
   reader: "player" | "author";
   /** What the author has written so far. Empty means a first suggestion. */
   draft: string;
-  /** The author's own notes that the player must never learn. Sent marked as secrets. */
+  /**
+   * The author's own notes that the player must never learn. For a text the player reads they are
+   * NOT sent to the model: it only gets what the player may know (`context` and `known`), so it cannot
+   * hand a secret back. They are still used here, to check the answer. Send them (marked as
+   * secrets, with a ban) only when `shareSecrets` is set, for a text only the author reads.
+   */
   secrets: string[];
+  /** Send the notes to the model, marked as secrets. Off unless the author's text is the aim. Default: off. */
+  shareSecrets?: boolean;
   /** What exists in the scene. A suggestion may name only these. */
   known: { people: string[]; items: string[]; places: string[] };
   /** Safe background to build on: the idea, the place, who the player is. */
@@ -57,7 +64,12 @@ export function suggestionMessages(input: SuggestionInput): SuggestionMessages {
     "- Keep it short, in plain words, as if telling it to the player.",
     "- Name only the people, things and places that are listed as existing in the scene.",
     "- Nothing that lies ahead in the story may happen yet. Show a person's state, not the choice the player has not made.",
-    "- The author's secrets are for the author only. Never state them, hint at them or name them in the text.",
+    "- Use only what is listed here. Do not invent facts about who anyone really is or what they hide.",
+    ...(input.shareSecrets
+      ? [
+          "- The author's secrets are for the author only. Never state them, hint at them or name them in the text.",
+        ]
+      : []),
   ].join("\n");
   const parts: string[] = [];
   if (input.context.length > 0)
@@ -68,7 +80,7 @@ export function suggestionMessages(input: SuggestionInput): SuggestionMessages {
     ...input.known.places.map((name) => `place: ${name}`),
   ];
   parts.push(`Exists in the scene:\n${known.length ? bullets(known) : "- nothing named yet"}`);
-  if (input.secrets.length > 0)
+  if (input.shareSecrets && input.secrets.length > 0)
     parts.push(
       `AUTHOR'S SECRETS (never reveal, hint at or name these in the text):\n${bullets(input.secrets)}`,
     );
@@ -114,16 +126,32 @@ function knownNames(known: SuggestionInput["known"]) {
  *  - a distinctive word from the author's secrets that appears in the text;
  *  - a name, a capitalised word in the middle of a sentence, that is not someone or something in the scene.
  * What lies ahead in the story is harder to see; there the rule in the prompt holds, and the author
- * decides, since nothing is used until they choose it.
+ * decides, since nothing is used until they choose it. A check that finds nothing is not a promise
+ * that nothing is given away, so nothing here ever says so.
  */
 export function suggestionWarnings(
   text: string,
   input: Pick<SuggestionInput, "secrets" | "known">,
 ): SuggestionWarning[] {
   const warnings: SuggestionWarning[] = [];
+  // A whole note, or a sentence of one, that is in the text word for word, however short it is.
+  const flat = (value: string) =>
+    value
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
+  const flatText = ` ${flat(text)} `;
+  const phrases = input.secrets
+    .flatMap((note) => [note, ...note.split(/(?<=[.!?…])\s+|\n+/)])
+    .map(flat)
+    .filter((phrase) => phrase.split(" ").length >= 2);
+  const copied = [...new Set(phrases)].filter((phrase) => flatText.includes(` ${phrase} `));
   const secretWords = new Set(input.secrets.flatMap(wordsOf));
   const present = [...new Set(wordsOf(text))].filter((word) => secretWords.has(word));
-  if (present.length > 0) warnings.push({ kind: "secret", words: present });
+  // A word that is already part of a longer match is not listed twice.
+  const all = [...new Set([...copied, ...present])];
+  const found = all.filter((item) => !all.some((other) => other !== item && other.includes(item)));
+  if (found.length > 0) warnings.push({ kind: "secret", words: found });
   const names = knownNames(input.known);
   const known = (word: string) => names.some((name) => name.includes(word) || word.includes(name));
   const seen = new Set<string>();
@@ -144,8 +172,6 @@ export function suggestionWarnings(
 export type Suggestion = {
   text: string;
   warnings: SuggestionWarning[];
-  /** True when nothing was found that gives away the author's notes. */
-  secretsClean: boolean;
 };
 
 /**
@@ -159,5 +185,5 @@ export async function suggestText(
   const text = cleanSuggestion(await ask(suggestionMessages(input)));
   if (!text) throw new Error("The model gave no text.");
   const warnings = suggestionWarnings(text, input);
-  return { text, warnings, secretsClean: !warnings.some((w) => w.kind === "secret") };
+  return { text, warnings };
 }

@@ -26,8 +26,19 @@ describe("what the model is told", () => {
     expect(suggestionMessages(input({ reader: "author" })).system).toContain("read by the author");
   });
 
-  it("marks the author's notes as secrets with a ban, and keeps them out of the background", () => {
+  it("does not send the author's notes to the model for a text the player reads", () => {
     const { user, system } = suggestionMessages(input());
+    expect(user).not.toContain("chosen one");
+    expect(user).not.toContain("AUTHOR'S SECRETS");
+    expect(system).not.toMatch(/secrets/i);
+    expect(system).toMatch(/do not invent facts/i);
+    // What the player may know is still sent.
+    expect(user).toContain("A quiet harbour inn at night");
+    expect(user).toContain("person: Emma");
+  });
+
+  it("sends them marked as secrets, with a ban, only when asked to, and keeps them out of the background", () => {
+    const { user, system } = suggestionMessages(input({ shareSecrets: true }));
     expect(user).toContain("AUTHOR'S SECRETS");
     expect(user).toContain("never reveal");
     expect(system).toMatch(/secrets are for the author only/i);
@@ -60,7 +71,7 @@ describe("what the model is told", () => {
 
   it("works without secrets and without any named thing", () => {
     const { user } = suggestionMessages(
-      input({ secrets: [], known: { people: [], items: [], places: [] } }),
+      input({ secrets: [], shareSecrets: true, known: { people: [], items: [], places: [] } }),
     );
     expect(user).not.toContain("AUTHOR'S SECRETS");
     expect(user).toContain("nothing named yet");
@@ -87,6 +98,25 @@ describe("the check", () => {
     expect(suggestionWarnings("Rain taps the glass.", input())).toEqual([]);
   });
 
+  it("catches a short secret copied word for word, which no six-letter word rule would", () => {
+    const short = input({ secrets: ["Emma är en alv"] });
+    expect(suggestionWarnings("Emma är en alv. Hon ler.", short)).toEqual([
+      { kind: "secret", words: ["emma är en alv"] },
+    ]);
+    expect(suggestionWarnings("Emma ler mot gästerna.", short)).toEqual([]);
+  });
+
+  it("finds a sentence of a longer note and not unrelated text", () => {
+    const notes = input({ secrets: ["Hon bär en nyckel. Hon är en alv i förklädnad."] });
+    const found = suggestionWarnings(
+      "Något sägs: hon är en alv i förklädnad, viskar någon.",
+      notes,
+    );
+    expect(found[0]).toMatchObject({ kind: "secret" });
+    expect((found[0] as { words: string[] }).words).toContain("hon är en alv i förklädnad");
+    expect(suggestionWarnings("Regnet piskar mot fönstret.", notes)).toEqual([]);
+  });
+
   it("warns about a name that is not in the scene, and not about those that are", () => {
     const found = suggestionWarnings(
       "Rain taps the glass. Emma waves, and Gustav nods from the corner.",
@@ -103,19 +133,16 @@ describe("the check", () => {
 });
 
 describe("asking", () => {
-  it("returns the cleaned text with its warnings, and says whether the notes are safe", async () => {
+  it("returns the cleaned text with its warnings, and never a promise that the notes are safe", async () => {
     const calls: string[] = [];
     const clean = await suggestText(async ({ user }) => {
       calls.push(user);
       return '"Rain taps the glass. Emma waves."';
     }, input());
-    expect(clean).toEqual({
-      text: "Rain taps the glass. Emma waves.",
-      warnings: [],
-      secretsClean: true,
-    });
+    expect(clean).toEqual({ text: "Rain taps the glass. Emma waves.", warnings: [] });
     const leaking = await suggestText(async () => "Emma, the chosen one, waves.", input());
-    expect(leaking.secretsClean).toBe(false);
+    expect(leaking.warnings.some((w) => w.kind === "secret")).toBe(true);
+    expect("secretsClean" in leaking).toBe(false);
     expect(calls).toHaveLength(1);
   });
 
