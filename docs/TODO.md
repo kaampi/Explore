@@ -129,6 +129,10 @@ Part of the Adventure Builder pass (see the per-view checklist). Today the conne
 - [ ] A text for the journey, written by the author ("You climb down the wet ladder …"), used without AI and as a starting point for the AI.
 - [ ] Consequences on other ways and choices: see "Choices and connections with consequences" under Explore 2.0. Build the simpler panel first, so the consequences have somewhere clear to live.
 
+## Translate the engine's story text
+
+- [ ] The engine's own story text in `src/game/narration.ts` exists only in English, for example "health" in Look around ("Edda: here, 12/12 health.") and the combat lines. The rest of the app is translated (Swedish, English, Norwegian). Move each line to the play view, as the discovery line now is (`found` in `src/ui/play/storyRows.ts`, told with `pvFound`), or give `describeEvents` a language. Check: with Swedish selected, no English sentence from the engine appears in the story or in the combat log.
+
 ## Explore 2.0
 
 This is Explore’s independent product backlog. The [Explore development plan](utvecklingsplan-explore.sv.md) tracks the current sequence for sharing adventures and the separate Free play → Write integration.

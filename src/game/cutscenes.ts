@@ -1,6 +1,7 @@
 import type { Session } from "../state/StateSchema";
 import { SessionNotIdleError } from "../session/SessionStateMachine";
 import { applyDiscoveryFlags } from "./EncounterEngine";
+import { discoveryNotice } from "./narration";
 import { currentFlags } from "./AdventureEngine";
 import type { CutscenePlacement } from "./CutsceneSchema";
 
@@ -105,11 +106,17 @@ export function finishCutscene(session: Session, id: string): Session {
         `cutscene-${id}-${session.stateVersion}`,
       )
     : undefined;
-  // The player is told once, when the film ends, in the story where the film was told.
-  const discovery =
+  // The player is told once, when the film ends, in the story where the film was told. The turn names
+  // who was found; the play view tells it in the player's language.
+  const foundIds =
     session.encounter && encounter && encounter.history.length > session.encounter.history.length
-      ? encounter.history.at(-1)!.text
-      : "";
+      ? encounter.history
+          .at(-1)!
+          .events.flatMap((event) => (event.kind === "revealed" ? [event.actorId] : []))
+      : [];
+  const discovery = foundIds.length
+    ? discoveryNotice(foundIds.map((actorId) => encounter!.state.actors[actorId]?.name ?? actorId))
+    : "";
   const filmShown = !!(cutscene.showInStory && film);
   const next: Session = {
     ...session,
@@ -146,6 +153,7 @@ export function finishCutscene(session: Session, id: string): Session {
               // arrival that waits for them keep their order and their time.
               cutsceneId: id,
               discovery: true,
+              discoveredIds: foundIds,
             },
           ]
         : []),

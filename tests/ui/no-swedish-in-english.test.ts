@@ -34,6 +34,11 @@ const ALLOWED: { file: string; contains: string; why: string }[] = [
     why: "the title of the bundled Swedish example",
   },
   { file: "AdventureStudio.tsx", contains: "Midgård", why: "a place name used as an example" },
+  {
+    file: "storyRows.ts",
+    contains: "Du upptäcker: ",
+    why: "recognises the line that games saved before the play view told discoveries have in their text",
+  },
   { file: "LanguageProvider.tsx", contains: "", why: "this is where the Swedish texts belong" },
 ];
 

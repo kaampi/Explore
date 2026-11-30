@@ -198,6 +198,12 @@ export function StoryLog({
                 <span aria-hidden="true">✓</span>&nbsp;{t("pvGoalReached", { goal: row.title })}
               </div>
             );
+          if (row.kind === "found")
+            return (
+              <div key={row.key} {...nav(row.key)} className="play-row play-row--found">
+                {t("pvFound", { names: row.names.join(", ") })}
+              </div>
+            );
           if (row.kind === "check")
             return (
               <CheckCard

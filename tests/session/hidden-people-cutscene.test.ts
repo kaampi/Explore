@@ -33,7 +33,7 @@ describe("a film that sets the fact a hidden person waits for", () => {
     const next = finish(session, id);
     const entry = next.encounter!.history.at(-1)!;
     expect(entry.events.map((e) => e.kind)).toEqual(["revealed"]);
-    expect(entry.text).toContain("Du upptäcker: Jättespindeln.");
+    expect(entry.events[0]).toMatchObject({ kind: "revealed", actorId: "spider" });
     expect(next.encounter!.state.phase).toBe("exploration");
   });
 
@@ -63,8 +63,8 @@ describe("a film that sets the fact a hidden person waits for", () => {
 describe("what the player is told when the film ends", () => {
   const told = (s: Session) =>
     storyRows(s)
-      .flatMap((row) => ("text" in row ? [row.text] : []))
-      .filter((text) => text.includes("Du upptäcker: Jättespindeln."));
+      .flatMap((row) => (row.kind === "found" ? [row.names.join(", ")] : []))
+      .filter((names) => names === "Jättespindeln");
 
   for (const mode of ["wait", "attack"] as const) {
     it(`tells it once in the story, with ${mode === "wait" ? "Waits" : "Attacks"}`, () => {
@@ -75,7 +75,7 @@ describe("what the player is told when the film ends", () => {
       // The notice is its own line after the film, not a part of the film's text.
       const rows = storyRows(next);
       const film = rows.findIndex((row) => row.kind === "cutscene");
-      const notice = rows.findIndex((row) => "text" in row && row.text.includes("Du upptäcker"));
+      const notice = rows.findIndex((row) => row.kind === "found");
       expect(film).toBeGreaterThanOrEqual(0);
       expect(notice).toBeGreaterThan(film);
     });
@@ -138,13 +138,7 @@ describe("a journey with several films queued, the first of which finds someone"
   }
   const kindsOf = (s: Session) =>
     storyRows(s).map((row) =>
-      row.kind === "cutscene"
-        ? `film:${row.title}`
-        : row.kind === "narrator" && row.text.includes("Du upptäcker")
-          ? "found"
-          : row.kind === "narrator"
-            ? "prose"
-            : row.kind,
+      row.kind === "cutscene" ? `film:${row.title}` : row.kind === "narrator" ? "prose" : row.kind,
     );
 
   it("shows the notice right after its film and the arrival after the whole queue", () => {

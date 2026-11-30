@@ -116,12 +116,12 @@ describe("a person who stays hidden until a fact is set", () => {
     } as never);
     const entry = next.history.at(-1)!;
     expect(entry.events.map((e) => e.kind)).toEqual(["interaction", "revealed"]);
-    expect(entry.text).toContain("Du upptäcker: Jättespindeln.");
+    // The notice is told by the play view in the player's language, not by the engine's text.
+    expect(entry.text).not.toMatch(/upptäcker|discover/i);
+    expect(entry.events.find((e) => e.kind === "revealed")).toMatchObject({ actorId: id });
     expect(next.state.phase).toBe("exploration");
     expect(visibleActors(next.state).map((a) => a.id)).toContain(id);
-    expect(describeEvents(next.definition, next.state, entry.events)).toContain(
-      "Du upptäcker: Jättespindeln.",
-    );
+    expect(describeEvents(next.definition, next.state, entry.events)).not.toMatch(/upptäcker/);
   });
 
   it("with onReveal attack starts the fight in the same action", () => {
@@ -195,7 +195,7 @@ describe("Undersök taket, made fresh and then chosen as what reveals the person
     for (const mode of ["attack", "wait"] as const) {
       const { game, id, look } = fresh(mode);
       const found = play(game, look.id, () => 0);
-      expect(found.history.at(-1)!.text).toContain("Du upptäcker: Jättespindeln.");
+      expect(found.history.at(-1)!.events.map((e) => e.kind)).toContain("revealed");
       expect(visibleActors(found.state).map((a) => a.id)).toContain(id);
       expect(found.state.phase).toBe(mode === "attack" ? "combat" : "exploration");
     }
