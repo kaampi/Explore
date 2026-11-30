@@ -206,7 +206,6 @@ function GuideWorkspace({
   voices: VoiceTemplate[];
 }) {
   const t = useTranslate();
-  const language = useLanguageControls()?.language ?? "en";
   const [draft, setDraft] = useState(initial);
   const latest = useRef(initial);
   const savedVersion = useRef<GuideInterview | undefined>(persisted ? initial : undefined);
