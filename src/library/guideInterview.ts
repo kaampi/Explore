@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AdventureGuideDraftSchema, type GuidePlanInput } from "./adventureGuidePlan";
+import { AdventureImageStyleSchema, ContentRatingSchema } from "./LibrarySchema";
 
 const subjects = ["opening", "direction", "world", "future"] as const;
 const text = z.string().default("");
@@ -51,6 +52,10 @@ export const GuideInterviewSchema = z.object({
   question: z.enum(questions).nullable(),
   deferred: z.array(z.string()).default([]),
   appliedCampaignId: z.string().optional(),
+  /** The answers of "About the game", kept so they follow the draft when the guide is closed and opened. */
+  genre: z.string().trim().max(60).optional(),
+  contentRating: ContentRatingSchema.optional(),
+  imageStyle: AdventureImageStyleSchema.optional(),
 });
 export type GuideInterview = z.infer<typeof GuideInterviewSchema>;
 export type GuideSubject = (typeof subjects)[number];

@@ -469,6 +469,31 @@ export const CampaignSceneSchema = z.preprocess(
 export type CampaignScene = z.infer<typeof CampaignSceneSchema>;
 
 /**
+ * An image style copied from a style library onto an adventure. The adventure keeps its own copy, so
+ * a later choice in another adventure changes nothing here. `origin` says where it came from, so it
+ * can be matched to a shared style later.
+ */
+export const AdventureImageStyleSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  group: z.string(),
+  promptText: z.string().min(1),
+  origin: z.object({ app: z.literal("comic"), styleId: z.string().min(1) }).optional(),
+});
+export type AdventureImageStyle = z.infer<typeof AdventureImageStyleSchema>;
+
+/** "mature": the author allows adult content. Missing or "general": AI never suggests it. */
+export const ContentRatingSchema = z.enum(["general", "mature"]);
+export type ContentRating = z.infer<typeof ContentRatingSchema>;
+
+/** A missing rating is "general": an adventure made before the setting existed never gets adult AI suggestions. */
+export function contentRatingOf(adventure: {
+  contentRating?: ContentRating | undefined;
+}): ContentRating {
+  return adventure.contentRating ?? "general";
+}
+
+/**
  * A campaign picks from the library. A scene is tonight — where, who,
  * and optional Triggers. Start copies one scene onto a live session.
  */
@@ -503,6 +528,12 @@ export const CampaignTemplateSchema = z.object({
    */
   skillAliases: z.record(z.string(), z.string()).default(() => ({})),
   voiceId: z.string().optional(),
+  /** What the author wrote under "Other …": a genre without a rule-set. */
+  genre: z.string().trim().max(60).optional(),
+  /** The language the adventure's texts are written in. Missing: the app's language, as before. */
+  language: z.enum(["en", "sv", "nb"]).optional(),
+  contentRating: ContentRatingSchema.optional(),
+  imageStyle: AdventureImageStyleSchema.optional(),
   /** The map. Every landmark in this realm belongs to the campaign. */
   realmId: z.string().optional(),
   /** Leftover. New saves use `realmId`. Still read if realmId is empty. */
