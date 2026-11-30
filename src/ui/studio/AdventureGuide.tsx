@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLanguageControls, useTranslate } from "../i18n/LanguageProvider";
-import { guideImages, savedGuideImages } from "../../library/guideImages";
+import { guideImages, guideMapPlaces, savedGuideImages } from "../../library/guideImages";
 import { buildGuideAdventure } from "../../library/buildGuideAdventure";
 import { publicCommands } from "../../game/catalog";
 import {
@@ -37,7 +37,15 @@ import {
   type WorldPart,
 } from "./GuidePlanEditor";
 import { GuideAssistant } from "./GuideAssistant";
+import { GuideArrivalSuggestion } from "./GuideArrivalSuggestion";
 import { GuideImagePlan } from "./GuideImagePlan";
+import { Button } from "../components/Button";
+import {
+  GuideOpeningDialog,
+  GuideOpeningPreview,
+  type OpeningPreview,
+} from "./GuideOpeningPreview";
+import { GuideProgress } from "./GuideProgress";
 import "./adventure-guide.css";
 
 type Props = {
@@ -169,6 +177,11 @@ function GuideWorkspace({
   const [pane, setPane] = useState<"guide" | "plan">("guide");
   const [flow, setFlow] = useState(false);
   const [review, setReview] = useState(false);
+  const [openingPreview, setOpeningPreview] = useState(false);
+  // The step the opening was previewed from, and the step whose field gets focus when it is closed.
+  const [previewFrom, setPreviewFrom] = useState<GuideQuestion>("arrival");
+  const [returnTo, setReturnTo] = useState<GuideQuestion>();
+  const [showPlan, setShowPlan] = useState(false);
   const [help, setHelp] = useState(false);
   const [existing, setExisting] = useState(false);
   const [worldPart, setWorldPart] = useState<WorldPart>();
@@ -179,6 +192,17 @@ function GuideWorkspace({
   const [conflict, setConflict] = useState(false);
   const [repair, setRepair] = useState<GuideDestinationRepair>();
   const heading = useRef<HTMLHeadingElement>(null);
+  const arrivalId = useId();
+  const actionFieldId = useId();
+  const outcomeFieldId = useId();
+  // False once the guide has been closed: a save that finishes later must not update what is gone.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const { question, subject } = draft;
 
   function edit(change: Partial<GuideInterview>) {
@@ -193,9 +217,13 @@ function GuideWorkspace({
         await repo.saveGuideInterview(updated, savedVersion.current);
         savedVersion.current = updated;
       });
+    // The save goes on after the guide is closed; only what is shown is left alone then.
     void saveQueue.current.then(
-      () => setSaveError(""),
+      () => {
+        if (alive.current) setSaveError("");
+      },
       (reason: unknown) => {
+        if (!alive.current) return;
         if (reason instanceof GuideInterviewConflictError) {
           setConflict(true);
           setReview(false);
@@ -228,12 +256,22 @@ function GuideWorkspace({
     if (pane === "guide") heading.current?.focus();
   }, [question, pane, review]);
   useEffect(() => {
+    if (returnTo && question === returnTo && !openingPreview) {
+      const field = { arrival: arrivalId, action: actionFieldId, outcome: outcomeFieldId }[
+        returnTo as "arrival" | "action" | "outcome"
+      ];
+      document.getElementById(field)?.focus();
+      setReturnTo(undefined);
+    }
+  }, [actionFieldId, arrivalId, openingPreview, outcomeFieldId, question, returnTo]);
+  useEffect(() => {
     if (repair && pane === "plan" && !flow)
       document.getElementById(`guide-${repair.sceneId}-${repair.field}`)?.focus();
   }, [repair, pane, flow]);
 
   function showRepair(target: GuideDestinationRepair) {
     setFlow(false);
+    setShowPlan(true);
     setPane("plan");
     setRepair({ ...target });
   }
@@ -248,6 +286,14 @@ function GuideWorkspace({
       subject: questionSubjects[next] ?? null,
       deferred: draft.deferred.filter((item) => item !== next),
     });
+  }
+
+  function closeOpeningPreview() {
+    setOpeningPreview(false);
+    if (busyRef.current || conflict) return;
+    // Back to the step it was opened from, and to that step's own field.
+    if (question !== previewFrom || review || pane !== "guide") focusQuestion(previewFrom);
+    setReturnTo(previewFrom);
   }
 
   function chooseSubject(next: GuideSubject) {
@@ -453,6 +499,33 @@ function GuideWorkspace({
     .find(({ id }) => id === draft.opening.place.realmId)
     ?.worldMap?.nodes.find(({ id }) => id === draft.opening.place.nodeId);
   const arrivalSuggestion = node?.intro || selectedPlace?.note || node?.description;
+  const openingPlace = draft.opening.place;
+  const mapPlace = useMemo(() => {
+    if (!openingPlace.nodeId) return;
+    const world = library.realms.find(({ id }) => id === openingPlace.realmId);
+    return guideMapPlaces(world, library.places).find(({ node }) => node.id === openingPlace.nodeId)
+      ?.place;
+  }, [library.places, library.realms, openingPlace.nodeId, openingPlace.realmId]);
+  const openingArt = openingPlace.nodeId ? mapPlace : selectedPlace;
+  const opening: OpeningPreview = {
+    place: openingPlace.name.trim(),
+    image: openingArt?.imageDataUrl || openingArt?.gallery?.[0]?.imageDataUrl,
+    arrival: draft.opening.arrival,
+    // Guide characters are placed visibly in the generated opening.
+    people: draft.people.map(({ name }) => name.trim()).filter(Boolean),
+    actions: draft.choices.filter(({ label }) => label.trim()),
+  };
+  const notes = [
+    {
+      question: "role",
+      text: draft.role.name.trim() && t("cgNoteRole", { name: draft.role.name.trim() }),
+    },
+    { question: "place", text: opening.place && t("cgNotePlace", { name: opening.place }) },
+    {
+      question: "action",
+      text: opening.actions[0] && t("cgNoteAction", { name: opening.actions[0].label }),
+    },
+  ] as const;
   const future = draft.later[0];
   const assistantChoice =
     question === "action" ? currentChoice : question === "outcome" ? outcome : undefined;
@@ -485,6 +558,7 @@ function GuideWorkspace({
               onClick={() => {
                 setPane("plan");
                 setFlow(false);
+                setShowPlan(true);
               }}
             >
               {t("cgOpenOverview")}
@@ -543,23 +617,31 @@ function GuideWorkspace({
             ))}
         </>
       ),
-      role: <RoleFields role={draft.role} library={library} change={(role) => edit({ role })} />,
+      role: (
+        <RoleFields role={draft.role} library={library} change={(role) => edit({ role })} compact />
+      ),
       place: (
         <PlaceFields
           place={draft.opening.place}
           library={library}
           change={(place) => edit({ opening: { ...draft.opening, place } })}
+          compact
         />
       ),
       arrival: (
         <>
-          {draft.role.name && <p>{t("cgNoticeRole", { name: draft.role.name })}</p>}
+          <p className="guide-muted">{t("cgArrivalHelp")}</p>
           <GuideText
+            id={arrivalId}
             label={t("cgArrival")}
+            hiddenLabel
             value={draft.opening.arrival}
             multiline
             change={(arrival) => edit({ opening: { ...draft.opening, arrival } })}
           />
+          {/* Keyed on the draft, not its revision: every letter typed raises the revision, and a
+              suggestion that is waiting (or the author's copy of it) must survive that. */}
+          <GuideArrivalSuggestion key={draft.id} draft={draft} edit={edit} fieldId={arrivalId} />
           {arrivalSuggestion && (
             <button
               type="button"
@@ -573,6 +655,7 @@ function GuideWorkspace({
       action: (
         <>
           <GuideText
+            id={actionFieldId}
             label={t("cgAction")}
             value={currentChoice?.label ?? ""}
             change={answerAction}
@@ -587,7 +670,29 @@ function GuideWorkspace({
       ),
       outcome: (
         <>
+          {outcome?.label.trim() && (
+            <p className="guide-outcome-for">
+              {t("cgOutcomeFor", { label: outcome.label.trim() })}
+            </p>
+          )}
+          {draft.choices.filter(({ label }) => label.trim()).length > 1 && (
+            <div className="guide-buttons" role="group" aria-label={t("cgOutcomeWhich")}>
+              {draft.choices
+                .filter(({ label }) => label.trim())
+                .map((choice) => (
+                  <button
+                    type="button"
+                    key={choice.id}
+                    aria-pressed={choice.id === outcome?.id}
+                    onClick={() => setOutcomeId(choice.id)}
+                  >
+                    {choice.label.trim()}
+                  </button>
+                ))}
+            </div>
+          )}
           <GuideText
+            id={outcomeFieldId}
             label={t("cgOutcome")}
             value={outcome?.outcome ?? ""}
             multiline
@@ -646,12 +751,16 @@ function GuideWorkspace({
   return (
     <>
       <div className="guide-buttons guide-toolbar">
+        <span className="guide-muted">
+          {draft.title.trim() && <strong>{draft.title.trim()} · </strong>}
+          {!draft.appliedCampaignId && !saveError && t("cgAutosave")}
+        </span>
         <nav className="guide-mobile-tabs" aria-label={t("cgGuideTabs")}>
           <button type="button" aria-pressed={pane === "guide"} onClick={() => setPane("guide")}>
-            {t("cgGuide")}
+            {t("cgQuestionTab")}
           </button>
           <button type="button" aria-pressed={pane === "plan"} onClick={() => setPane("plan")}>
-            {t("cgPlan")}
+            {t("cgPlayerTab")}
           </button>
         </nav>
         <button
@@ -662,6 +771,16 @@ function GuideWorkspace({
           {t("cgClose")}
         </button>
       </div>
+      {!draft.appliedCampaignId && (
+        <GuideProgress
+          draft={draft}
+          ready={preview?.ok === true}
+          reviewing={review}
+          disabled={busy || conflict}
+          focus={focusQuestion}
+        />
+      )}
+      {openingPreview && <GuideOpeningDialog opening={opening} close={closeOpeningPreview} />}
       {error && <p role="alert">{error}</p>}
       {saveError && <p role="alert">{saveError}</p>}
       {conflict && (
@@ -673,9 +792,9 @@ function GuideWorkspace({
         <section className="guide-question">
           <h2>{t("cgSaved")}</h2>
           <div className="guide-buttons">
-            <button type="button" disabled={busy} onClick={play}>
+            <Button variant="primary" disabled={busy} onClick={play}>
               {t("cgPlaytest")}
-            </button>
+            </Button>
             {openStoryboard && (
               <button
                 type="button"
@@ -712,11 +831,9 @@ function GuideWorkspace({
             <h2 ref={heading} tabIndex={-1}>
               {review
                 ? t("cgReviewPlan")
-                : question === "outcome" && outcome
-                  ? t("cgQNamedOutcome", { name: outcome.label })
-                  : question
-                    ? t(questionNames[question])
-                    : t("cgChooseTopic")}
+                : question
+                  ? t(questionNames[question])
+                  : t("cgChooseTopic")}
             </h2>
             {review && preview?.ok ? (
               <>
@@ -770,24 +887,38 @@ function GuideWorkspace({
                 <fieldset disabled={busy || conflict} className="guide-answer">
                   {questionBody}
                 </fieldset>
-                <GuideAssistant
-                  key={JSON.stringify([
-                    draft.id,
-                    question,
-                    assistantChoice?.id,
-                    question === "outcome" ? assistantChoice?.label : undefined,
-                    question === "world" ? worldPart : undefined,
-                  ])}
-                  draft={draft}
-                  question={question}
-                  choice={assistantChoice}
-                  worldPart={question === "world" ? worldPart : undefined}
-                  disabled={busy || conflict}
-                  edit={(change) => {
-                    if (question === "outcome") setOutcomeId(assistantChoice?.id);
-                    edit(change);
-                  }}
-                />
+                {question !== "arrival" && (
+                  <GuideAssistant
+                    key={JSON.stringify([
+                      draft.id,
+                      question,
+                      assistantChoice?.id,
+                      question === "outcome" ? assistantChoice?.label : undefined,
+                      question === "world" ? worldPart : undefined,
+                    ])}
+                    draft={draft}
+                    question={question}
+                    choice={assistantChoice}
+                    worldPart={question === "world" ? worldPart : undefined}
+                    disabled={busy || conflict}
+                    edit={(change) => {
+                      if (question === "outcome") setOutcomeId(assistantChoice?.id);
+                      edit(change);
+                    }}
+                  />
+                )}
+                {(question === "arrival" || question === "action" || question === "outcome") && (
+                  <Button
+                    className="guide-open-preview"
+                    variant="primary"
+                    onClick={() => {
+                      if (question) setPreviewFrom(question);
+                      setOpeningPreview(true);
+                    }}
+                  >
+                    {t("cgPreviewOpening")}
+                  </Button>
+                )}
                 {question !== "idea" && (
                   <div className="guide-buttons">
                     <button
@@ -825,18 +956,21 @@ function GuideWorkspace({
                     {t(subjectNames[key])}
                   </button>
                 ))}
+                {opening.arrival.trim() && (
+                  <Button onClick={() => setOpeningPreview(true)}>{t("cgPreviewOpening")}</Button>
+                )}
               </div>
             )}
-            {draft.deferred.length > 0 && (
+            {draft.deferred.some((key) => key === "direction" || key === "future") && (
               <section>
                 <h3>{t("cgOpenQuestions")}</h3>
-                {draft.deferred.map((key) => {
-                  const question = key as GuideQuestion;
+                {draft.deferred.map((question) => {
+                  if (question !== "direction" && question !== "future") return null;
                   const topic = questionSubjects[question];
                   return topic && outstandingQuestions(draft, topic).includes(question) ? (
                     <button
                       type="button"
-                      key={key}
+                      key={question}
                       disabled={busy || conflict}
                       onClick={() => focusQuestion(question)}
                     >
@@ -853,7 +987,8 @@ function GuideWorkspace({
                   {t("cgReviewCreate")}
                 </button>
               ) : (
-                preview && (
+                preview &&
+                (!("copy" in preview) || preview.copy !== "cgMissingAnswer") && (
                   <p>
                     {"copy" in preview && preview.copy
                       ? t(preview.copy, "values" in preview ? preview.values : undefined)
@@ -874,18 +1009,60 @@ function GuideWorkspace({
                 )
               ))}
           </section>
-          <aside className="guide-plan" aria-label={t("cgPlan")}>
-            <h2>{t("cgPlan")}</h2>
-            <fieldset disabled={busy || conflict} className="guide-editor">
-              <GuidePlanEditor
-                draft={draft}
-                edit={edit}
-                library={library}
-                focusQuestion={focusQuestion}
-                flow={flow}
-                setFlow={setFlow}
-              />
-            </fieldset>
+          <aside className="guide-plan" aria-label={t("cgPlayerTab")}>
+            <section aria-label={t("cgPlayerPreview")}>
+              <h2>{t("cgPlayerPreview")}</h2>
+              <GuideOpeningPreview opening={opening} scrollable />
+            </section>
+            <details className="guide-notes">
+              <summary>{t("cgPrivateNotes")}</summary>
+              <p className="guide-muted">{t("cgPrivateNotesHelp")}</p>
+              <fieldset disabled={busy || conflict} className="guide-editor">
+                <GuideText
+                  label={t("cgOnlyYouKnow")}
+                  value={draft.secrets}
+                  multiline
+                  change={(secrets) => edit({ secrets })}
+                />
+              </fieldset>
+              {notes.some(({ text }) => text) && (
+                <ul>
+                  {notes.map(
+                    ({ question, text }) =>
+                      text && (
+                        <li key={question}>
+                          <span>{text}</span>{" "}
+                          <Button
+                            size="compact"
+                            variant="quiet"
+                            disabled={busy || conflict}
+                            onClick={() => focusQuestion(question)}
+                          >
+                            {t("cgChangeAnswer")}
+                          </Button>
+                        </li>
+                      ),
+                  )}
+                </ul>
+              )}
+            </details>
+            <details
+              className="guide-overview"
+              open={showPlan}
+              onToggle={(event) => setShowPlan(event.currentTarget.open)}
+            >
+              <summary>{t("cgPlan")}</summary>
+              <fieldset disabled={busy || conflict} className="guide-editor">
+                <GuidePlanEditor
+                  draft={draft}
+                  edit={edit}
+                  library={library}
+                  focusQuestion={focusQuestion}
+                  flow={flow}
+                  setFlow={setFlow}
+                />
+              </fieldset>
+            </details>
             {draft.premise.trim() && (
               <GuideImagePlan key={draft.id} images={guideImages(draft, library)} />
             )}

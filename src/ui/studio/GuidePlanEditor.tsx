@@ -33,16 +33,18 @@ export function GuideText({
   change,
   multiline = false,
   id,
+  hiddenLabel = false,
 }: {
   label: string;
   value: string;
   change: (value: string) => void;
   multiline?: boolean;
   id?: string | undefined;
+  hiddenLabel?: boolean;
 }) {
   return (
     <label className="guide-field">
-      <span>{label}</span>
+      <span className={hiddenLabel ? "visually-hidden" : undefined}>{label}</span>
       {multiline ? (
         <textarea id={id} value={value} onChange={(event) => change(event.target.value)} />
       ) : (
@@ -85,11 +87,13 @@ export function PlaceFields({
   library,
   change,
   id,
+  compact = false,
 }: {
   place: InterviewPlace;
   library: InterviewLibrary;
   change: (place: InterviewPlace) => void;
   id?: string;
+  compact?: boolean;
 }) {
   const t = useTranslate();
   const nodes = library.realms.flatMap((world) =>
@@ -108,14 +112,8 @@ export function PlaceFields({
         },
       })),
   );
-  return (
+  const existingPlaces = (
     <>
-      <GuideText
-        id={id}
-        label={t("cgPlaceName")}
-        value={place.name}
-        change={(name) => change({ name })}
-      />
       <GuideExisting
         label={t("cgExistingPlace")}
         records={library.places}
@@ -137,18 +135,53 @@ export function PlaceFields({
       />
     </>
   );
+  return (
+    <>
+      <GuideText
+        id={id}
+        label={t("cgPlaceName")}
+        value={place.name}
+        change={(name) => change({ name })}
+      />
+      {compact ? (
+        <details>
+          <summary>{t("cgUseExistingMaterial")}</summary>
+          {existingPlaces}
+        </details>
+      ) : (
+        existingPlaces
+      )}
+    </>
+  );
 }
 
 export function RoleFields({
   role,
   library,
   change,
+  compact = false,
 }: {
   role: InterviewMaterial;
   library: InterviewLibrary;
   change: (role: InterviewMaterial) => void;
+  compact?: boolean;
 }) {
   const t = useTranslate();
+  const existingRole = (
+    <GuideExisting
+      label={t("cgExistingRole")}
+      records={library.characters}
+      value={role.existingId}
+      select={(id) => {
+        const person = library.characters.find((entry) => entry.id === id);
+        change(
+          person
+            ? { name: person.name, note: person.personality, existingId: id }
+            : { name: "", note: "" },
+        );
+      }}
+    />
+  );
   return (
     <>
       <GuideText
@@ -156,19 +189,14 @@ export function RoleFields({
         value={role.name}
         change={(name) => change({ name, note: role.note })}
       />
-      <GuideExisting
-        label={t("cgExistingRole")}
-        records={library.characters}
-        value={role.existingId}
-        select={(id) => {
-          const person = library.characters.find((entry) => entry.id === id);
-          change(
-            person
-              ? { name: person.name, note: person.personality, existingId: id }
-              : { name: "", note: "" },
-          );
-        }}
-      />
+      {compact ? (
+        <details>
+          <summary>{t("cgUseExistingMaterial")}</summary>
+          {existingRole}
+        </details>
+      ) : (
+        existingRole
+      )}
     </>
   );
 }
@@ -350,7 +378,6 @@ const optionalSections = {
   choices: "cgPlayerChoices",
   world: "cgWorldMaterial",
   later: "cgLaterScenes",
-  secrets: "cgSecrets",
 } as const;
 type OptionalSection = keyof typeof optionalSections;
 
@@ -385,7 +412,6 @@ export function GuidePlanEditor({
       draft.items.length
     ),
     later: draft.later.length > 0,
-    secrets: !!draft.secrets.trim(),
   };
   const show = (section: OptionalSection) => hasContent[section] || revealed.has(section);
   const reveal = (section: OptionalSection) =>
@@ -613,21 +639,6 @@ export function GuidePlanEditor({
               >
                 {t("cgAddScene")}
               </button>
-            </PlanSection>
-          )}
-          {show("secrets") && (
-            <PlanSection
-              title={t("cgSecrets")}
-              question="future"
-              focusQuestion={focusQuestion}
-              keepOpen={() => reveal("secrets")}
-            >
-              <GuideText
-                label={t("cgAuthorOnly")}
-                value={draft.secrets}
-                multiline
-                change={(secrets) => edit({ secrets })}
-              />
             </PlanSection>
           )}
           {additional.length > 0 && (

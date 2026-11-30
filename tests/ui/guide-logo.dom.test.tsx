@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "../../src/ui/App";
 import { IndexedDBRepository } from "@persistence/IndexedDBRepository";
+import { newGuideInterview } from "../../src/library/guideInterview";
 
 let root: Root, container: HTMLDivElement;
 
@@ -143,4 +144,203 @@ it("without the guide open the logo works as before", async () => {
   await click(logo());
   expect(container.querySelector(".sb-home")).toBeTruthy();
   expect(byLabel("kaampi Explore home")).toBeTruthy();
+});
+
+it("previews Emma's full opening and keeps only the chosen wording after closing with the logo", async () => {
+  const original = "Emma sees the necklace in your hand.\n\nRain taps against the windows.";
+  const proposed = "Emma’s gaze settles on the necklace. Rain rattles the window.";
+  const chosen = "Emma looks down at the necklace.\n\nRain drums on the glass.";
+  const draft = newGuideInterview("en");
+  draft.question = "arrival";
+  draft.subject = "opening";
+  draft.premise = "Emma is the only heir.";
+  draft.secrets = "She traded away the lighthouse.";
+  draft.opening.place.name = "The inn";
+  const repo = new IndexedDBRepository();
+  await repo.saveGuideInterview(draft, undefined);
+
+  const requests: string[] = [];
+  const fallback = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const address = String(input);
+    if (address.endsWith("/api/tags")) return Response.json({ models: [{ name: "guide:latest" }] });
+    if (address.endsWith("/api/show")) return Response.json({ capabilities: ["completion"] });
+    if (address.endsWith("/api/chat")) {
+      requests.push(String(init?.body));
+      return new Response(
+        [
+          JSON.stringify({ message: { content: proposed } }),
+          JSON.stringify({ done: true, done_reason: "stop" }),
+          "",
+        ].join("\n"),
+      );
+    }
+    return fallback(input, init);
+  });
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await act(async () => root.render(<App />));
+  await waitFor(() => !!container.querySelector(".sb-home"), "home with Ollama");
+
+  const button = (label: string) => {
+    const found = byLabel(label);
+    expect(found, label).toBeTruthy();
+    return found!;
+  };
+  const openingPreview = () =>
+    container.querySelector("dialog[open] .guide-opening-text")?.textContent;
+  const suggestionCopy = () =>
+    container.querySelector<HTMLTextAreaElement>(".text-suggestion__copy")!;
+  const ask = async () => {
+    await click(button("✦ Develop with AI"));
+    await waitFor(
+      () => container.querySelector(".text-suggestion blockquote")?.textContent === proposed,
+      "AI suggestion",
+    );
+  };
+
+  await openGuide();
+  await waitFor(() => !!byLabel("✦ Suggest an opening"), "AI connection");
+  await type(answerField(), original);
+  await click(button("Preview the opening"));
+  expect(openingPreview()).toBe(original);
+  await click(button("Back to writing"));
+  expect(document.activeElement).toBe(answerField());
+  expect(requests).toHaveLength(0);
+
+  await ask();
+  expect(requests[0]).toContain("Emma sees the necklace");
+  expect(requests[0]).not.toContain(draft.premise);
+  expect(requests[0]).not.toContain(draft.secrets);
+  await click(button("Edit the suggestion"));
+  await type(suggestionCopy(), chosen);
+  expect(answerField().value).toBe(original);
+  expect((await repo.loadGuideInterview())?.opening.arrival).toBe(original);
+  await click(button("Keep my text"));
+  expect(answerField().value).toBe(original);
+
+  await ask();
+  await click(button("Edit the suggestion"));
+  await type(suggestionCopy(), chosen);
+  await click(button("Use the suggestion"));
+  expect(answerField().value).toBe(chosen);
+  await click(logo());
+  await waitFor(() => !guideOpen(), "guide closed by the logo");
+  await openGuide();
+  expect(answerField().value).toBe(chosen);
+  await click(button("Preview the opening"));
+  expect(openingPreview()).toBe(chosen);
+  const saved = await repo.loadGuideInterview();
+  expect(saved?.opening.place).toEqual(draft.opening.place);
+  expect(saved?.secrets).toBe(draft.secrets);
+  await repo.close();
+});
+
+/** A model that answers when the test says so: the answer is held until `release` is called. */
+function slowModel(answer: string) {
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const chat = vi.fn(async () => {
+    await held;
+    return new Response(
+      JSON.stringify({ message: { content: answer }, done: false }) +
+        "\n" +
+        JSON.stringify({ done: true, done_reason: "stop" }) +
+        "\n",
+      { headers: { "content-type": "application/x-ndjson" } },
+    );
+  });
+  const original = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+      const address = String(url);
+      if (address.endsWith("/api/tags")) return Response.json({ models: [{ name: "chat-a" }] });
+      if (address.endsWith("/api/show")) return Response.json({ capabilities: ["completion"] });
+      if (address.endsWith("/api/chat")) return chat();
+      return original(url as never, init);
+    }),
+  );
+  return { release, chat };
+}
+async function toArrival() {
+  await openGuide();
+  await type(answerField(), "A rainy night at the inn.");
+  await click(
+    Array.from(container.querySelectorAll(".guide-question button")).find(
+      (b) => b.textContent === "Next",
+    )!,
+  );
+  await click(
+    Array.from(container.querySelectorAll(".guide-question button")).find(
+      (b) => b.textContent === "Make the opening playable",
+    )!,
+  );
+  for (const value of ["Emma", "The Aurora Inn"]) {
+    await type(container.querySelector<HTMLInputElement>(".guide-question input")!, value);
+    await click(
+      Array.from(container.querySelectorAll(".guide-question button")).find(
+        (b) => b.textContent === "Next",
+      )!,
+    );
+  }
+  await waitFor(() => !!container.querySelector(".guide-question textarea"), "arrival step");
+}
+const suggestButton = () =>
+  Array.from(container.querySelectorAll("button")).find((b) =>
+    /Suggest an opening|Develop with AI/.test(b.textContent ?? ""),
+  )!;
+
+it("a suggestion that is waiting survives that the author keeps writing, and can then be used", async () => {
+  const model = slowModel("Rain taps the glass. Emma looks up from the bar.");
+  // The connection is looked up again with the new fetch.
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await act(async () => root.render(<App />));
+  await waitFor(() => !!container.querySelector(".sb-home"), "home");
+  await toArrival();
+  await waitFor(() => !!suggestButton(), "the suggestion button");
+  await click(suggestButton());
+  await waitFor(() => model.chat.mock.calls.length === 1, "the model is asked");
+  expect(container.querySelector('[role="dialog"]')?.textContent).toContain(
+    "Thinking of something",
+  );
+  // The author goes on writing while the model works: each letter raises the draft's revision.
+  await type(answerField(), "Rain on the roof.");
+  await type(answerField(), "Rain on the roof. Emma polishes a glass.");
+  await act(async () => model.release());
+  await waitFor(
+    () => !!container.querySelector('[role="dialog"] blockquote'),
+    "the suggestion appears after the writing",
+  );
+  expect(container.querySelector('[role="dialog"] blockquote')!.textContent).toBe(
+    "Rain taps the glass. Emma looks up from the bar.",
+  );
+  // It was asked for once, and what the author wrote since is not lost until they choose.
+  expect(model.chat).toHaveBeenCalledTimes(1);
+  expect(answerField().value).toBe("Rain on the roof. Emma polishes a glass.");
+  // The author's own edited copy also survives more writing; Use then replaces the text.
+  await click(
+    Array.from(container.querySelectorAll('[role="dialog"] button')).find(
+      (b) => b.textContent === "Edit the suggestion",
+    )!,
+  );
+  const copy = container.querySelector<HTMLTextAreaElement>("textarea.text-suggestion__copy")!;
+  await type(copy, "Rain taps the glass, my way.");
+  await type(answerField(), "Rain on the roof. Emma polishes a glass. A bell rings.");
+  expect(
+    container.querySelector<HTMLTextAreaElement>("textarea.text-suggestion__copy")!.value,
+  ).toBe("Rain taps the glass, my way.");
+  await click(
+    Array.from(container.querySelectorAll('[role="dialog"] button')).find(
+      (b) => b.textContent === "Use the suggestion",
+    )!,
+  );
+  expect(answerField().value).toBe("Rain taps the glass, my way.");
+  // The save that follows Use finishes before the test ends.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
 });

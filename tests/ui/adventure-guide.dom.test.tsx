@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { IDBFactory } from "fake-indexeddb";
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -113,9 +114,11 @@ function mountGuide(
     });
   }
   async function reveal(label: string) {
-    const details = host.querySelector<HTMLDetailsElement>(".guide-plan details")!;
+    const overview = host.querySelector<HTMLDetailsElement>(".guide-overview")!;
+    if (!overview.open) await act(async () => overview.querySelector("summary")!.click());
+    const details = overview.querySelector<HTMLDetailsElement>(".guide-editor details")!;
     if (!details.open) await act(async () => details.querySelector("summary")!.click());
-    await click(label, ".guide-plan details");
+    await click(label, ".guide-overview .guide-editor details");
   }
   return {
     host,
@@ -206,7 +209,27 @@ it("creates a writer's own playable opening with local help and keeps the respon
     await view.click("Nästa");
     await view.fill("Platsens namn", "Stationen", ".guide-question");
     await view.click("Nästa");
-    await view.fill("Ankomst", "En väska står ensam vid bänken.");
+    expect(view.host.querySelector('[aria-current="step"]')?.textContent).toContain(
+      "Första intrycket",
+    );
+    const original = "En väska står ensam vid bänken.\n\nRegnet slår mot rutorna.";
+    const arrival = "En väska står ensam vid bänken.\n\nSam hör en dörr öppnas bakom sig.";
+    const secret = "Emma vet vem som tog väskan.";
+    await view.fill("Ankomst", original);
+    await view.fill("Bara du vet", secret);
+    expect(view.host.querySelector(".text-suggest-button")).toBeNull();
+    expect(view.host.querySelector(".guide-plan .guide-opening-text")?.textContent).toBe(original);
+    await view.click("Förhandsvisa öppningen");
+    const dialog = view.host.querySelector<HTMLDialogElement>("dialog[open]")!;
+    expect(dialog.querySelector(".guide-opening-text")?.textContent).toBe(original);
+    expect(dialog.textContent).not.toContain(secret);
+    expect(await repo.listCampaigns()).toHaveLength(0);
+    await view.click("Tillbaka och skriv");
+    expect(document.activeElement).toBe(view.field("Ankomst"));
+    await view.fill("Ankomst", arrival);
+    await view.click("Förhandsvisa öppningen");
+    expect(view.host.querySelector("dialog[open] .guide-opening-text")?.textContent).toBe(arrival);
+    await view.click("Tillbaka och skriv");
     await view.click("Nästa");
     await view.click("Be någon om hjälp");
     await view.click("Nästa");
@@ -217,12 +240,12 @@ it("creates a writer's own playable opening with local help and keeps the respon
     await view.click("Hjälp mig hitta på");
     await view.click("Personen vill ha något i gengäld.");
     await view.fill("Följd", "Perrongvärden ber Sam hålla upp dörren.");
-    await view.click("Spelplan", ".guide-mobile-tabs");
+    await view.click("Spelarens sida", ".guide-mobile-tabs");
     expect(view.host.querySelector(".guide-columns")?.getAttribute("data-pane")).toBe("plan");
     expect(view.field("Följd i spelplanen").value).toBe("Perrongvärden ber Sam hålla upp dörren.");
     await view.click("Spelflöde");
     expect(view.host.querySelector(".guide-plan")?.textContent).toContain("Perrongvärden ber Sam");
-    await view.click("Guide", ".guide-mobile-tabs");
+    await view.click("Frågan", ".guide-mobile-tabs");
     expect(view.field("Följd").value).toBe("Perrongvärden ber Sam hålla upp dörren.");
     await view.click("Nästa");
     await view.click("Granska och skapa äventyr");
@@ -236,10 +259,13 @@ it("creates a writer's own playable opening with local help and keeps the respon
     await view.until(() => expect(view.host.textContent).toContain("Äventyret är sparat"));
     const [campaign] = await repo.listCampaigns();
     expect(await repo.listCampaigns()).toHaveLength(1);
+    expect(campaign?.playerIntro).toBe(arrival);
     await view.click("Provspela från början");
     await view.until(() => expect(view.onStart).toHaveBeenCalledTimes(1));
     const [session] = view.onStart.mock.calls[0]!;
     expect(session.sceneId).toBe(campaign?.startSceneId);
+    expect(session.encounter?.definition.description).toBe(arrival);
+    expect(JSON.stringify(session)).not.toContain(secret);
     const engine = new StateEngine(session, new EventLog());
     const game = session.encounter!;
     const interaction = game.definition.interactions[0]!;
@@ -292,6 +318,94 @@ function mockGuideModel(complete: (init?: RequestInit) => Response | Promise<Res
   );
   return chat;
 }
+
+it("returns from the preview to the step it was opened from, with that step's own field in focus", async () => {
+  const repo = new IndexedDBRepository(new IDBFactory(), "interview-preview-return");
+  const view = mountGuide(repo);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+  try {
+    await view.open();
+    await view.fill("Din idé", "En budcyklist hittar en övergiven väska.");
+    await view.click("Nästa");
+    await view.click("Gör öppningen spelbar");
+    await view.fill("Spelarens roll", "Sam", ".guide-question");
+    await view.click("Nästa");
+    await view.fill("Platsens namn", "Stationen", ".guide-question");
+    await view.click("Nästa");
+    await view.fill("Ankomst", "En väska står ensam vid bänken.");
+    await view.click("Nästa");
+    const current = () => view.host.querySelector('[aria-current="step"]')?.textContent ?? "";
+    // Step 5: the player's first action.
+    expect(current()).toContain("Något att göra");
+    await view.fill("Handling", "Ge väskan till vakten", ".guide-question");
+    await view.click("Förhandsvisa öppningen");
+    await view.click("Tillbaka och skriv");
+    expect(current()).toContain("Något att göra");
+    expect(document.activeElement).toBe(view.field("Handling", ".guide-question"));
+    // Step 6: the outcome says which action it is for, and returns to its own field.
+    await view.click("Nästa");
+    expect(current()).toContain("Vad som händer");
+    expect(view.host.querySelector(".guide-outcome-for")?.textContent).toContain(
+      "Ge väskan till vakten",
+    );
+    await view.fill("Följd", "Vakten nickar och tar den.");
+    await view.click("Förhandsvisa öppningen");
+    await view.click("Tillbaka och skriv");
+    expect(current()).toContain("Vad som händer");
+    expect(document.activeElement).toBe(view.field("Följd", ".guide-question"));
+  } finally {
+    await view.cleanup();
+  }
+});
+
+it("says which action an outcome is for when there are several, and lets the author switch", async () => {
+  const repo = new IndexedDBRepository(new IDBFactory(), "interview-outcome-for");
+  const interview = newGuideInterview("sv");
+  const ge = { ...newGuideChoice(), label: "Ge", outcome: "" };
+  const behall = { ...newGuideChoice(), label: "Behåll", outcome: "" };
+  await repo.saveGuideInterview(
+    {
+      ...interview,
+      premise: "Halsbandet",
+      role: { name: "Sam", note: "" },
+      opening: { ...interview.opening, arrival: "Emma ser på dig.", place: { name: "Baren" } },
+      choices: [ge, behall],
+      subject: "opening",
+      question: "outcome",
+    },
+    undefined,
+  );
+  const view = mountGuide(repo);
+  try {
+    await view.open();
+    const forText = () => view.host.querySelector(".guide-outcome-for")?.textContent ?? "";
+    expect(forText()).toContain("Ge");
+    const choose = (label: string) =>
+      Array.from(
+        view.host.querySelectorAll<HTMLButtonElement>(".guide-question [role=group] button"),
+      ).find((button) => button.textContent === label)!;
+    expect(choose("Ge").getAttribute("aria-pressed")).toBe("true");
+    await act(async () => choose("Behåll").click());
+    expect(forText()).toContain("Behåll");
+    await view.fill("Följd", "Emma andas ut.", ".guide-question");
+    const saved = await repo.loadGuideInterview();
+    expect(saved?.choices.find(({ label }) => label === "Behåll")?.outcome).toBe("Emma andas ut.");
+    expect(saved?.choices.find(({ label }) => label === "Ge")?.outcome).toBe("");
+  } finally {
+    await view.cleanup();
+  }
+});
+
+it("lets a long opening scroll, beside the field and in the full-window preview", () => {
+  const css = readFileSync("src/ui/studio/adventure-guide.css", "utf8");
+  // The full-window preview scrolls, with its heading and the way back kept in view.
+  expect(css).toMatch(/--bare:has\(\.guide-opening-dialog\)\s*\{[^}]*overflow-y:\s*auto/);
+  expect(css).toMatch(/\.guide-opening-dialog > header\s*\{[^}]*position:\s*sticky/);
+  // The box beside the writing field has its own height and scrolls.
+  expect(css).toMatch(
+    /\.guide-plan \.guide-opening-preview\[data-scrollable\]\s*\{[^}]*overflow-y:\s*auto/,
+  );
+});
 
 it("uses AI only on request, applies synopsis answers one by one, and plays the opening", async () => {
   const repo = new IndexedDBRepository(new IDBFactory(), "guide-synopsis");
@@ -762,11 +876,11 @@ it("keeps a synopsis, reused place and a deferred question across close and reop
     await view.reveal("Öppning");
     await view.fill("Spelarens roll", "Tilde", ".guide-plan");
     await view.fill("Befintlig plats", place.id, ".guide-plan");
-    await view.click("Guide", ".guide-mobile-tabs");
+    await view.click("Frågan", ".guide-mobile-tabs");
     await view.click("Nästa");
     await view.click("Gör öppningen spelbar");
     expect(view.host.querySelector(".guide-question h2")?.textContent).toBe(
-      "Vad lägger spelaren märke till först?",
+      "Vad ser och hör spelaren när hen kommer in?",
     );
     await view.fill("Ankomst i spelplanen", "En liggare ligger uppslagen.", ".guide-plan");
     await view.click("Nästa");
@@ -786,7 +900,11 @@ it("keeps a synopsis, reused place and a deferred question across close and reop
     );
     expect(view.host.querySelector(".guide-original")?.textContent).toBe(premise);
     expect(view.field("Befintlig plats", ".guide-plan").value).toBe(place.id);
-    await view.click("Vad skulle spelaren kunna prova här?", ".guide-question");
+    const skipped = view.host.querySelector<HTMLButtonElement>(
+      '.guide-progress li[data-status="deferred"] button',
+    )!;
+    expect(skipped.textContent).toContain("Något att göra");
+    await act(async () => skipped.click());
     await view.fill("Handling", "Läs liggaren");
     await view.click("Nästa");
     await view.fill("Följd", "Din syster skrev in sig i går.");
