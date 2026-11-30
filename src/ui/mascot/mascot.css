@@ -8,7 +8,7 @@
   transition: opacity 0.2s ease;
 }
 .companion--quiet {
-  opacity: 0.55;
+  opacity: 0.8;
 }
 @media (prefers-reduced-motion: reduce) {
   .companion {
@@ -50,6 +50,10 @@
 }
 .companion__bubble--intro p {
   margin: 0;
+}
+.companion__bubble--intro button {
+  flex: none;
+  white-space: nowrap;
 }
 
 .assistant-settings__help {

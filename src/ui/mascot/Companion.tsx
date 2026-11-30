@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslate, type TranslationKey } from "../i18n/LanguageProvider";
 import { dismissIntro, MASCOT_NAMES, MASCOT_POSES, type Figure, type Mood } from "./mascot";
 import { useMascot } from "./useMascot";
@@ -27,7 +28,7 @@ export function Companion({
   intro = true,
 }: {
   mood: Mood;
-  text: string;
+  text: ReactNode;
   quiet?: boolean;
   intro?: boolean;
 }) {
@@ -38,7 +39,7 @@ export function Companion({
   if (mascot === "none")
     return (
       <div className={className} data-companion="none">
-        <p className="companion__note">{text}</p>
+        <div className="companion__note">{text}</div>
       </div>
     );
   const figure: Figure = mascot;
@@ -51,7 +52,7 @@ export function Companion({
         alt={`${name}, ${t(MOOD_TEXT[mood])}`}
       />
       <div className="companion__bubbles">
-        <p className="companion__bubble">{text}</p>
+        <div className="companion__bubble">{text}</div>
         {intro && showIntro && (
           <div className="companion__bubble companion__bubble--intro">
             <p>{t("mcIntro")}</p>

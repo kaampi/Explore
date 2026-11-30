@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { IDBFactory } from "fake-indexeddb";
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { beforeAll, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { EventLog } from "../../src/events/EventLog";
 import { newPlaceTemplate, newRealmTemplate } from "../../src/library/LibrarySchema";
 import { newAdventureGuideDraft } from "../../src/library/adventureGuidePlan";
@@ -644,6 +644,242 @@ it("an outcome can lead to a new scene, written where the plan shows it, and the
   } finally {
     await view.cleanup();
   }
+});
+
+/** Gets to step 4, the first impression, in Swedish, with no model. */
+async function toArrivalStep(view: ReturnType<typeof mountGuide>) {
+  await view.open();
+  await view.fill("Din idé", "En natt på värdshuset.");
+  await view.click("Nästa");
+  await view.click("Gör öppningen spelbar");
+  await view.fill("Spelarens roll", "Sam", ".guide-question");
+  await view.click("Nästa");
+  await view.fill("Platsens namn", "Värdshuset", ".guide-question");
+  await view.click("Nästa");
+}
+const companion = (host: HTMLElement) => ({
+  /** The question, asked in her bubble: it is also the heading of the step. */
+  title: host.querySelector(".guide-companion .guide-companion__question")?.textContent,
+  /** What she adds under it, if anything. */
+  text: host.querySelector(".guide-companion .guide-companion__nudge")?.textContent,
+  note: host.querySelector(".guide-companion .companion__note .guide-companion__nudge")
+    ?.textContent,
+  noteTitle: host.querySelector(".guide-companion .companion__note .guide-companion__question")
+    ?.textContent,
+  state: host.querySelector(".guide-companion")?.getAttribute("data-state"),
+  picture: host.querySelector<HTMLImageElement>(".guide-companion img.companion__figure"),
+});
+const clearAssistant = () =>
+  ["explore.mascot", "explore.mascot-intro-seen", "explore.mascot-less-help"].forEach((key) =>
+    localStorage.removeItem(key),
+  );
+
+describe("the assistant in the guide", () => {
+  it("follows the chosen action in the outcome step, not the first one with text", async () => {
+    clearAssistant();
+    localStorage.setItem("explore.mascot-intro-seen", "1");
+    const repo = new IndexedDBRepository(new IDBFactory(), "guide-companion-outcome");
+    const interview = newGuideInterview("sv");
+    const choice = (label: string, outcome: string) => ({ ...newGuideChoice(), label, outcome });
+    await repo.saveGuideInterview(
+      {
+        ...interview,
+        premise: "Halsbandet",
+        role: { name: "Sam", note: "" },
+        opening: { ...interview.opening, arrival: "Emma ser på dig.", place: { name: "Baren" } },
+        choices: [choice("Ge", "Emma tar emot."), choice("Fråga", "")],
+        subject: "opening",
+        question: "outcome",
+      },
+      undefined,
+    );
+    const view = mountGuide(repo);
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+    try {
+      await view.open();
+      // The first action has its outcome; the one worked on is the second, which has none.
+      expect(companion(view.host).state).toBe("fresh");
+      await view.click("Ge");
+      expect(companion(view.host).state).toBe("written-preview");
+      await view.click("Fråga");
+      expect(companion(view.host).state).toBe("fresh");
+      // Written, previewed and back: it can go on, for this action.
+      await view.fill("Följd", "Emma tvekar.", ".guide-question");
+      expect(companion(view.host).state).toBe("written-preview");
+      await view.click("Förhandsvisa öppningen");
+      await view.click("Tillbaka och skriv");
+      expect(companion(view.host).state).toBe("previewed");
+      // The other action has not been previewed.
+      await view.click("Ge");
+      expect(companion(view.host).state).toBe("written-preview");
+    } finally {
+      await view.cleanup();
+      clearAssistant();
+    }
+  });
+
+  it("changes line in step 4: write, preview, come back, change", async () => {
+    clearAssistant();
+    localStorage.setItem("explore.mascot-intro-seen", "1");
+    const view = mountGuide(new IndexedDBRepository(new IDBFactory(), "guide-companion-flow"));
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+    try {
+      await toArrivalStep(view);
+      // Nothing written: a question, with the author's own place in it. Two sentences at most.
+      expect(companion(view.host).state).toBe("fresh");
+      // She asks the question of the step in her bubble, and has nothing to add yet. No big heading.
+      expect(companion(view.host).title).toBe("Vad ser och hör spelaren när hen kommer in?");
+      expect(companion(view.host).text).toBeUndefined();
+      expect(view.host.querySelectorAll(".guide-question h2")).toHaveLength(1);
+      expect(view.host.querySelector(".guide-question > h2")).toBeNull();
+      expect(companion(view.host).picture?.getAttribute("src")).toBe(
+        "/mascots/kaamilla-thinking.png",
+      );
+      expect(companion(view.host).picture?.alt).toBe("Kaamilla, tänker");
+      // Written: points to the preview.
+      await view.fill("Ankomst", "Regn på taket. Sam skakar av sig paraplyet.");
+      expect(companion(view.host).state).toBe("written-preview");
+      expect(companion(view.host).text).toContain("Tryck Förhandsvisa öppningen");
+      // Previewed and back: glad, and says it can go on.
+      await view.click("Förhandsvisa öppningen");
+      await view.click("Tillbaka och skriv");
+      expect(companion(view.host).state).toBe("previewed");
+      expect(companion(view.host).text).toContain("Nästa steg dig vidare");
+      expect(companion(view.host).picture?.getAttribute("src")).toBe("/mascots/kaamilla-laugh.png");
+      expect(companion(view.host).picture?.alt).toBe("Kaamilla, är glad");
+      // Changed after the preview: back to pointing to it, and she does not nag about Next.
+      await view.fill("Ankomst", "Regn på taket. Sam skakar av sig paraplyet. En lampa flimrar.");
+      expect(companion(view.host).state).toBe("written-preview");
+      expect(companion(view.host).text).not.toContain("Nästa steg dig vidare");
+      expect(companion(view.host).picture?.getAttribute("src")).toBe(
+        "/mascots/kaamilla-thinking.png",
+      );
+    } finally {
+      await view.cleanup();
+      clearAssistant();
+    }
+  });
+
+  it("uses the author's own names and speaks the language of the interface", async () => {
+    clearAssistant();
+    localStorage.setItem("explore.mascot-intro-seen", "1");
+    const view = mountGuide(
+      new IndexedDBRepository(new IDBFactory(), "guide-companion-names"),
+      "en",
+    );
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+    try {
+      await view.open();
+      expect(companion(view.host).title).toBe(
+        "What do you already know about the game you want to create?",
+      );
+      expect(companion(view.host).text).toBeUndefined();
+      await view.fill("Your idea", "A night at the inn.");
+      expect(companion(view.host).text).toBe(
+        "Nice! Press Next step when you are happy. You can always come back here.",
+      );
+      await view.click("Next");
+      await view.click("Make the opening playable");
+      expect(companion(view.host).title).toBe("Who would you like the player to be?");
+      expect(companion(view.host).text).toBeUndefined();
+      await view.fill("Player role", "Sam", ".guide-question");
+      expect(companion(view.host).text).toContain("Sam sounds like someone worth following");
+    } finally {
+      await view.cleanup();
+      clearAssistant();
+    }
+  });
+
+  it("with None shows the same line as a calm box and no picture", async () => {
+    clearAssistant();
+    localStorage.setItem("explore.mascot", "none");
+    const view = mountGuide(new IndexedDBRepository(new IDBFactory(), "guide-companion-none"));
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+    try {
+      await toArrivalStep(view);
+      expect(companion(view.host).picture).toBeNull();
+      expect(companion(view.host).noteTitle).toBe("Vad ser och hör spelaren när hen kommer in?");
+      expect(companion(view.host).note).toBeUndefined();
+      await view.fill("Ankomst", "Regn på taket.");
+      expect(companion(view.host).note).toContain("Tryck Förhandsvisa öppningen");
+    } finally {
+      await view.cleanup();
+      clearAssistant();
+    }
+  });
+
+  it("with Show less help there is no assistant and no box for her", async () => {
+    clearAssistant();
+    localStorage.setItem("explore.mascot-less-help", "1");
+    const view = mountGuide(new IndexedDBRepository(new IDBFactory(), "guide-companion-less"));
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+    try {
+      await toArrivalStep(view);
+      expect(view.host.querySelector(".guide-companion")).toBeNull();
+      // The question, its hint and the field are all still there.
+      // The question is the heading, as it always was.
+      expect(view.host.querySelector(".guide-question > h2")?.textContent).toBe(
+        "Vad ser och hör spelaren när hen kommer in?",
+      );
+      expect(view.field("Ankomst")).toBeTruthy();
+    } finally {
+      await view.cleanup();
+      clearAssistant();
+    }
+  });
+
+  it("shows the introduction once, to someone who never changed the setting", async () => {
+    clearAssistant();
+    const repo = new IndexedDBRepository(new IDBFactory(), "guide-companion-intro");
+    const first = mountGuide(repo);
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+    try {
+      await first.open();
+      expect(first.host.textContent).toContain("Det här är Kaamilla, din assistent.");
+      // It stands under the question, which stays: the box is the same size with it.
+      expect(companion(first.host).title).toBeTruthy();
+      await first.click("Okej", ".guide-companion");
+      expect(first.host.textContent).not.toContain("Det här är Kaamilla, din assistent.");
+    } finally {
+      await first.cleanup();
+    }
+    const again = mountGuide(repo);
+    try {
+      await again.open();
+      expect(again.host.textContent).not.toContain("Det här är Kaamilla, din assistent.");
+    } finally {
+      await again.cleanup();
+      clearAssistant();
+    }
+  });
+
+  it("is quiet while the author writes, in the same place and with the same box, and has no live region", async () => {
+    clearAssistant();
+    localStorage.setItem("explore.mascot-intro-seen", "1");
+    const view = mountGuide(new IndexedDBRepository(new IDBFactory(), "guide-companion-quiet"));
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+    try {
+      await toArrivalStep(view);
+      const box = view.host.querySelector(".guide-companion")!;
+      const parent = box.parentElement;
+      const before = Array.from(parent!.children);
+      await view.fill("Ankomst", "Regn på taket.");
+      // The same box, the same place among the same neighbours: only the words and the picture change.
+      expect(view.host.querySelector(".guide-companion")).toBe(box);
+      expect(Array.from(parent!.children)).toEqual(before);
+      expect(parent!.firstElementChild).toBe(box);
+      expect(view.host.querySelector(".guide-companion--quiet, .companion--quiet")).toBeTruthy();
+      expect(view.host.querySelector(".guide-companion [aria-live]")).toBeNull();
+      expect(
+        view.host.querySelector(
+          '.guide-companion [role="status"], .guide-companion [role="alert"]',
+        ),
+      ).toBeNull();
+    } finally {
+      await view.cleanup();
+      clearAssistant();
+    }
+  });
 });
 
 it("uses AI only on request, applies synopsis answers one by one, and plays the opening", async () => {
