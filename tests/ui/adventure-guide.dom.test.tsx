@@ -18,6 +18,7 @@ import {
 } from "../../src/persistence/IndexedDBRepository";
 import type { Session } from "../../src/state/StateSchema";
 import { StateEngine } from "../../src/state/StateEngine";
+import { adventureOptions } from "../../src/game/AdventureEngine";
 import { AdventureGuide } from "../../src/ui/studio/AdventureGuide";
 import { CampaignStudio } from "../../src/ui/studio/CampaignStudio";
 import { ConnectionProvider } from "../../src/ui/connection/ConnectionProvider";
@@ -405,6 +406,244 @@ it("lets a long opening scroll, beside the field and in the full-window preview"
   expect(css).toMatch(
     /\.guide-plan \.guide-opening-preview\[data-scrollable\]\s*\{[^}]*overflow-y:\s*auto/,
   );
+});
+
+/** A guide draft with three actions, ready to be made into an adventure. */
+async function threeActions(repo: IndexedDBRepository, question: "outcome" | "action" = "outcome") {
+  const interview = newGuideInterview("sv");
+  const choice = (label: string, outcome: string) => ({ ...newGuideChoice(), label, outcome });
+  await repo.saveGuideInterview(
+    {
+      ...interview,
+      premise: "Halsbandet",
+      role: { name: "Sam", note: "" },
+      opening: { ...interview.opening, arrival: "Emma ser på dig.", place: { name: "Baren" } },
+      choices: [
+        choice("Ge", "Emma tar emot."),
+        choice("Fråga", "Emma tvekar."),
+        choice("Behåll", "Emma suckar."),
+      ],
+      subject: "opening",
+      question,
+    },
+    undefined,
+  );
+}
+const labelsInButtons = (host: HTMLElement) =>
+  Array.from(
+    host.querySelectorAll<HTMLButtonElement>(".guide-question [role=group] button"),
+    (b) => b.textContent,
+  );
+
+it("removes the middle of three actions from the outcome step: the buttons, the preview, the saved draft and the adventure", async () => {
+  const repo = new IndexedDBRepository(new IDBFactory(), "interview-remove-choice");
+  await threeActions(repo);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const view = mountGuide(repo);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+  try {
+    await view.open();
+    expect(labelsInButtons(view.host)).toEqual(["Ge", "Fråga", "Behåll"]);
+    const pick = async (label: string) => view.click(label, ".guide-question [role=group]");
+    await pick("Fråga");
+    expect(view.host.querySelector(".guide-outcome-for")?.textContent).toContain("Fråga");
+    await view.click("Ta bort handlingen", ".guide-question");
+    // Asked first, by name, because the action has an outcome.
+    expect(confirm).toHaveBeenCalledWith("Ta bort ”Fråga” och dess följd?");
+    expect(labelsInButtons(view.host)).toEqual(["Ge", "Behåll"]);
+    // It was the one chosen, so the next one is chosen.
+    expect(view.host.querySelector(".guide-outcome-for")?.textContent).toContain("Behåll");
+    expect(
+      view.host.querySelector(".guide-question [role=group] [aria-pressed=true]")?.textContent,
+    ).toBe("Behåll");
+    // The draft is saved with two actions, and nothing else in it changed.
+    await view.until(async () => {
+      const saved = await repo.loadGuideInterview();
+      expect(saved?.choices.map((c) => c.label)).toEqual(["Ge", "Behåll"]);
+      expect(saved?.opening.arrival).toBe("Emma ser på dig.");
+      expect(saved?.later).toEqual([]);
+    });
+    // The preview lists the two.
+    await view.click("Förhandsvisa öppningen");
+    expect(
+      Array.from(view.host.querySelectorAll("dialog[open] li"), (li) => li.textContent),
+    ).toEqual(["Ge", "Behåll"]);
+    await view.click("Tillbaka och skriv");
+    // And so does the adventure that is made.
+    await view.click("Nästa");
+    await view.click("Granska och skapa äventyr");
+    const approve = Array.from(view.host.querySelectorAll("button")).find(
+      (button) => button.textContent === "Godkänn och skapa",
+    )!;
+    await act(async () => approve.click());
+    await view.until(() => expect(view.host.textContent).toContain("Äventyret är sparat"));
+    const [campaign] = await repo.listCampaigns();
+    const labels = campaign!.scenes[0]!.encounter!.definition.interactions.map((i) => i.label);
+    expect(labels).toEqual(expect.arrayContaining(["Ge", "Behåll"]));
+    expect(labels).not.toContain("Fråga");
+    expect(campaign!.scenes).toHaveLength(1);
+  } finally {
+    confirm.mockRestore();
+    await view.cleanup();
+  }
+});
+
+it("removes an action from the plan too, and does not ask about one with nothing but a name", async () => {
+  const repo = new IndexedDBRepository(new IDBFactory(), "interview-remove-choice-plan");
+  const interview = newGuideInterview("sv");
+  const bare = { ...newGuideChoice(), label: "Ropa", outcome: "" };
+  const full = { ...newGuideChoice(), label: "Ge", outcome: "Emma tar emot." };
+  await repo.saveGuideInterview(
+    {
+      ...interview,
+      premise: "Halsbandet",
+      opening: { ...interview.opening, arrival: "Emma ser på dig.", place: { name: "Baren" } },
+      choices: [full, bare],
+      subject: "opening",
+      question: "action",
+    },
+    undefined,
+  );
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const view = mountGuide(repo);
+  try {
+    await view.open();
+    await view.click("Spelarens sida", ".guide-mobile-tabs");
+    const planButtons = () =>
+      Array.from(view.host.querySelectorAll<HTMLButtonElement>(".guide-plan button")).filter(
+        (b) => b.textContent === "Ta bort handlingen",
+      );
+    if (!planButtons().length) await view.reveal("Spelarens val");
+    expect(planButtons()).toHaveLength(2);
+    // The one with only a name goes at once.
+    await act(async () => planButtons()[1]!.click());
+    expect(confirm).not.toHaveBeenCalled();
+    expect(planButtons()).toHaveLength(1);
+    // The one with an outcome is asked about, by name.
+    await act(async () => planButtons()[0]!.click());
+    expect(confirm).toHaveBeenCalledWith("Ta bort ”Ge” och dess följd?");
+    expect(planButtons()).toHaveLength(0);
+    await view.until(async () => expect((await repo.loadGuideInterview())?.choices).toEqual([]));
+    // Saying no leaves it as it was.
+  } finally {
+    confirm.mockRestore();
+    await view.cleanup();
+  }
+});
+
+it("keeps an action when the author says no, and leaves the scenes and the other actions as they were", async () => {
+  const repo = new IndexedDBRepository(new IDBFactory(), "interview-remove-choice-no");
+  await threeActions(repo);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  const view = mountGuide(repo);
+  try {
+    await view.open();
+    await view.click("Fråga", ".guide-question [role=group]");
+    await view.click("Ta bort handlingen", ".guide-question");
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(labelsInButtons(view.host)).toEqual(["Ge", "Fråga", "Behåll"]);
+    expect((await repo.loadGuideInterview())?.choices.map((c) => c.label)).toEqual([
+      "Ge",
+      "Fråga",
+      "Behåll",
+    ]);
+  } finally {
+    confirm.mockRestore();
+    await view.cleanup();
+  }
+});
+
+it("an outcome can lead to a new scene, written where the plan shows it, and the playtest goes there after the outcome", async () => {
+  const repo = new IndexedDBRepository(new IDBFactory(), "interview-new-scene");
+  const view = mountGuide(repo);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+  try {
+    await view.open();
+    await view.fill("Din idé", "En natt på värdshuset.");
+    await view.click("Nästa");
+    await view.click("Gör öppningen spelbar");
+    await view.fill("Spelarens roll", "Sam", ".guide-question");
+    await view.click("Nästa");
+    await view.fill("Platsens namn", "Värdshuset", ".guide-question");
+    await view.click("Nästa");
+    await view.fill("Ankomst", "Emma torkar ett glas.");
+    await view.click("Nästa");
+    await view.fill("Handling", "Prata med Emma", ".guide-question");
+    await view.click("Nästa");
+    await view.fill("Följd", "Emma viskar om källaren.", ".guide-question");
+    // The default is that it stays here, and no scene is made.
+    const leads = () =>
+      view.field("Leder det här till en ny scen?", ".guide-question") as HTMLSelectElement;
+    expect(leads().value).toBe("");
+    expect(leads().selectedOptions[0]?.text).toBe("Stannar här");
+    expect(view.host.querySelector(".guide-next-scene .guide-muted")).toBeNull();
+    // A new scene asks for its place and first impression at once, and says both are needed.
+    await view.fill("Leder det här till en ny scen?", "__new-scene__", ".guide-question");
+    const help = () => view.host.querySelector(".guide-next-scene .guide-muted")?.textContent ?? "";
+    expect(help()).toContain("både plats och första intryck");
+    const scene = ".guide-next-scene";
+    await view.fill("Platsens namn", "Källaren", scene);
+    expect(help()).toContain("både plats och första intryck");
+    await view.fill("Första intrycket", "Det luktar fuktigt och kallt.", scene);
+    expect(help()).toBe("");
+    const saved = await vi.waitFor(async () => {
+      const s = await repo.loadGuideInterview();
+      expect(s?.later).toHaveLength(1);
+      expect(s?.choices[0]?.targetSceneId).toBe(s?.later[0]?.id);
+      return s!;
+    });
+    expect(saved.later[0]!.place.name).toBe("Källaren");
+    expect(saved.later[0]!.arrival).toBe("Det luktar fuktigt och kallt.");
+    // The plan shows the same: "Go to a later scene" has the new scene selected.
+    await view.click("Spelarens sida", ".guide-mobile-tabs");
+    const overview = view.host.querySelector<HTMLDetailsElement>(".guide-overview");
+    if (overview && !overview.open)
+      await act(async () => overview.querySelector("summary")!.click());
+    const planSelect = view.field("Gå till en senare scen", ".guide-plan") as HTMLSelectElement;
+    expect(planSelect.value).toBe(saved.later[0]!.id);
+    await view.click("Frågan", ".guide-mobile-tabs");
+    // Back to "stays here" and to the scene again: the same field, the same scene.
+    await view.fill("Leder det här till en ny scen?", "", ".guide-question");
+    expect((await repo.loadGuideInterview())?.choices[0]?.targetSceneId).toBe("");
+    await view.fill("Leder det här till en ny scen?", saved.later[0]!.id, ".guide-question");
+    expect(leads().value).toBe(saved.later[0]!.id);
+    // Make the adventure and play: after the outcome the player is taken to the new scene.
+    await view.click("Nästa");
+    await view.click("Granska och skapa äventyr");
+    const approve = Array.from(view.host.querySelectorAll("button")).find(
+      (button) => button.textContent === "Godkänn och skapa",
+    )!;
+    await act(async () => approve.click());
+    await view.until(() => expect(view.host.textContent).toContain("Äventyret är sparat"));
+    const [campaign] = await repo.listCampaigns();
+    expect(campaign?.scenes).toHaveLength(2);
+    expect(campaign?.sceneLinks).toHaveLength(1);
+    expect(campaign?.sceneLinks[0]?.toSceneId).toBe(campaign?.scenes[1]?.id);
+    await view.click("Provspela från början");
+    await view.until(() => expect(view.onStart).toHaveBeenCalled());
+    const session = view.onStart.mock.calls.at(-1)![0];
+    const engine = new StateEngine(session, new EventLog());
+    const game = session.encounter!;
+    expect(adventureOptions(engine.getSession())).toEqual([]);
+    engine.executeEncounterAction({
+      id: "talk",
+      expectedRevision: game.state.revision,
+      expectedSceneId: game.definition.id,
+      action: { kind: "interaction", interactionId: game.definition.interactions[0]!.id },
+    });
+    const [way] = adventureOptions(engine.getSession());
+    expect(way).toBeDefined();
+    engine.transitionAdventure({
+      id: "go",
+      linkId: way!.id,
+      expectedStateVersion: engine.getSession().stateVersion,
+    });
+    const arrived = engine.getSession();
+    expect(arrived.sceneId).toBe(campaign?.scenes[1]?.id);
+    expect(arrived.encounter!.definition.description).toContain("Det luktar fuktigt och kallt.");
+  } finally {
+    await view.cleanup();
+  }
 });
 
 it("uses AI only on request, applies synopsis answers one by one, and plays the opening", async () => {

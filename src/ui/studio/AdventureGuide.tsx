@@ -1,3 +1,4 @@
+import { choiceHasContent, withoutChoice } from "../../library/guideChoices";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLanguageControls, useTranslate } from "../i18n/LanguageProvider";
 import { guideImages, guideMapPlaces, savedGuideImages } from "../../library/guideImages";
@@ -39,6 +40,7 @@ import {
 import { GuideAssistant } from "./GuideAssistant";
 import { GuideArrivalSuggestion } from "./GuideArrivalSuggestion";
 import { GuideImagePlan } from "./GuideImagePlan";
+import { GuideNextScene } from "./GuideNextScene";
 import { Button } from "../components/Button";
 import {
   GuideOpeningDialog,
@@ -425,6 +427,20 @@ function GuideWorkspace({
   // Keep editing the same outcome while typing, even once it is nonempty.
   const [outcomeId, setOutcomeId] = useState<string>();
   const outcome = draft.choices.find(({ id }) => id === outcomeId) ?? activeChoice;
+  /** Takes the action out. Asked about first, by name, if it has an outcome or a link. */
+  function removeChoice(choice: (typeof draft.choices)[number]) {
+    if (
+      choiceHasContent(choice) &&
+      !window.confirm(
+        t("cgRemoveChoiceAsk", { name: choice.label.trim() || t("psUntitledAction") }),
+      )
+    )
+      return;
+    const { choices, next } = withoutChoice(draft.choices, choice.id);
+    // If it was the one chosen in the outcome step, the next one is chosen.
+    setOutcomeId(next);
+    edit({ choices });
+  }
   function answerOutcome(value: string) {
     if (!outcome) return;
     setOutcomeId(outcome.id);
@@ -675,6 +691,11 @@ function GuideWorkspace({
               {t("cgOutcomeFor", { label: outcome.label.trim() })}
             </p>
           )}
+          {outcome && (
+            <button type="button" onClick={() => removeChoice(outcome)}>
+              {t("cgRemoveChoice")}
+            </button>
+          )}
           {draft.choices.filter(({ label }) => label.trim()).length > 1 && (
             <div className="guide-buttons" role="group" aria-label={t("cgOutcomeWhich")}>
               {draft.choices
@@ -707,6 +728,9 @@ function GuideWorkspace({
                 {t(suggestion)}
               </button>
             ))}
+          {outcome && (
+            <GuideNextScene draft={draft} choice={outcome} library={library} edit={edit} />
+          )}
         </>
       ),
       world: (
