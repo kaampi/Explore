@@ -51,6 +51,10 @@
 .companion__bubble--intro p {
   margin: 0;
 }
+.companion__bubble--intro button {
+  flex: none;
+  white-space: nowrap;
+}
 
 .assistant-settings__help {
   margin: 0 0 var(--space-3);

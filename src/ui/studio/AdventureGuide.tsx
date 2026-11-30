@@ -41,6 +41,8 @@ import { GuideAssistant } from "./GuideAssistant";
 import { GuideArrivalSuggestion } from "./GuideArrivalSuggestion";
 import { GuideImagePlan } from "./GuideImagePlan";
 import { GuideNextScene } from "./GuideNextScene";
+import { GuideCompanion } from "./GuideCompanion";
+import { answerFor } from "../../library/guideCompanion";
 import { Button } from "../components/Button";
 import {
   GuideOpeningDialog,
@@ -183,6 +185,8 @@ function GuideWorkspace({
   // The step the opening was previewed from, and the step whose field gets focus when it is closed.
   const [previewFrom, setPreviewFrom] = useState<GuideQuestion>("arrival");
   const [returnTo, setReturnTo] = useState<GuideQuestion>();
+  // The text of the step the author previewed and came back from: the assistant says it can go on.
+  const [previewed, setPreviewed] = useState<{ question: GuideQuestion; text: string }>();
   const [showPlan, setShowPlan] = useState(false);
   const [help, setHelp] = useState(false);
   const [existing, setExisting] = useState(false);
@@ -292,6 +296,7 @@ function GuideWorkspace({
 
   function closeOpeningPreview() {
     setOpeningPreview(false);
+    setPreviewed({ question: previewFrom, text: answerFor(latest.current, previewFrom) });
     if (busyRef.current || conflict) return;
     // Back to the step it was opened from, and to that step's own field.
     if (question !== previewFrom || review || pane !== "guide") focusQuestion(previewFrom);
@@ -852,13 +857,20 @@ function GuideWorkspace({
       ) : (
         <div className="guide-columns" data-pane={pane}>
           <section className="guide-question" aria-label={t("cgActiveQuestion")}>
-            <h2 ref={heading} tabIndex={-1}>
-              {review
-                ? t("cgReviewPlan")
-                : question
-                  ? t(questionNames[question])
-                  : t("cgChooseTopic")}
-            </h2>
+            {question && !review ? (
+              <GuideCompanion
+                draft={draft}
+                question={question}
+                title={t(questionNames[question])}
+                headingRef={heading}
+                previewed={previewed}
+                failed={saveError !== "" || error !== ""}
+              />
+            ) : (
+              <h2 ref={heading} tabIndex={-1}>
+                {review ? t("cgReviewPlan") : t("cgChooseTopic")}
+              </h2>
+            )}
             {review && preview?.ok ? (
               <>
                 <ul>

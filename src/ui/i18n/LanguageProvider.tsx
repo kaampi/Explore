@@ -2184,6 +2184,17 @@ const labels = {
     mcYourVersion: "Your version of the suggestion",
     mcSecretWarn: "May reveal something from your notes: {words}",
     mcUnknownName: "Mentions {name}, who is not in the scene.",
+    gcThePlayer: "the player",
+    gcThePlace: "the place",
+    gcWrittenPreview:
+      "Nice! Press Preview the opening and read it as the player. Does it sound like you want?",
+    gcWritten: "Nice! Press Next step when you are happy. You can always come back here.",
+    gcWrittenRole:
+      "{player} sounds like someone worth following. Press Next step when you are happy.",
+    gcWrittenPlace: "{place}, nice. The next step is about what the player meets there.",
+    gcPreviewed: "If you are happy, Next step takes you on. You can always come back here.",
+    gcSkipped: "It is fine to skip this. You can come back through the steps above.",
+    gcFailed: "Saving did not work just now, but your text is still here. Try again in a moment.",
   },
   sv: {
     ...guideLabels.sv,
@@ -3404,6 +3415,16 @@ const labels = {
     mcYourVersion: "Din version av förslaget",
     mcSecretWarn: "Kan avslöja något ur dina anteckningar: {words}",
     mcUnknownName: "Nämner {name}, som inte finns i scenen.",
+    gcThePlayer: "spelaren",
+    gcThePlace: "platsen",
+    gcWrittenPreview:
+      "Fint! Tryck Förhandsvisa öppningen och läs den som spelaren. Låter den som du vill?",
+    gcWritten: "Fint! Tryck Nästa steg när du är nöjd. Du kan alltid komma tillbaka hit.",
+    gcWrittenRole: "{player} låter som någon man vill följa. Tryck Nästa steg när du är nöjd.",
+    gcWrittenPlace: "{place}, fint. Nästa steg handlar om vad spelaren möter där.",
+    gcPreviewed: "Om du är nöjd tar Nästa steg dig vidare. Du kan alltid komma tillbaka hit.",
+    gcSkipped: "Det går bra att hoppa över det här. Du kan komma tillbaka via stegen ovanför.",
+    gcFailed: "Det gick inte att spara just nu, men din text finns kvar. Försök igen om en stund.",
   },
   nb: {
     ...guideLabels.nb,
@@ -4622,6 +4643,17 @@ const labels = {
     mcYourVersion: "Din versjon av forslaget",
     mcSecretWarn: "Kan avsløre noe fra notatene dine: {words}",
     mcUnknownName: "Nevner {name}, som ikke er i scenen.",
+    gcThePlayer: "spilleren",
+    gcThePlace: "stedet",
+    gcWrittenPreview:
+      "Fint! Trykk Forhåndsvis åpningen og les den som spilleren. Høres den ut som du vil?",
+    gcWritten: "Fint! Trykk Neste steg når du er fornøyd. Du kan alltid komme tilbake hit.",
+    gcWrittenRole: "{player} høres ut som noen man vil følge. Trykk Neste steg når du er fornøyd.",
+    gcWrittenPlace: "{place}, fint. Neste steg handler om hva spilleren møter der.",
+    gcPreviewed: "Er du fornøyd, tar Neste steg deg videre. Du kan alltid komme tilbake hit.",
+    gcSkipped: "Det går fint å hoppe over dette. Du kan komme tilbake via stegene ovenfor.",
+    gcFailed:
+      "Det gikk ikke å lagre akkurat nå, men teksten din er her fortsatt. Prøv igjen om litt.",
   },
 } as const;
 export type TranslationKey = Exclude<keyof typeof labels.en, "language">;
