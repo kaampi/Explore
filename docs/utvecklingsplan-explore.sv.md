@@ -1,6 +1,6 @@
 # Utvecklingsplan för kaampi Explore
 
-30 november 2026 · Planförslag till produktägaren · Avstämd mot Explore på `main` vid `ab5ab52` och *kaampi 2.0 – Strategic Direction & Development Plan* från samma datum.
+30 november 2026 · Planförslag till produktägaren · Revision 3 förtydligar återställningskravet för RC2. Avstämd mot Explore på `main` vid `ab5ab52` och *kaampi 2.0 – Strategic Direction & Development Plan* från samma datum.
 
 ## Vad vi vill att användaren ska kunna göra
 
@@ -36,21 +36,65 @@ Mats utser ägaren för import-/kontextgränsen. Föreslaget uppdrag till Sonnet
 | Etapp | Ansvar och leverans | Underlag för godkännande |
 |---|---|---|
 | 0 · RC2 och inventering | Codex-gruppen konsoliderar RC2. Explore redovisar idé, utdrag, lagring och befintlig export. Write redovisar mottagande manus och kort. Mats utser en ägare för Explores idévy och leveranskö. | Dokumenterad betydelse för befintliga v1-ID:n och nya mottagar-/leverans-ID:n. Omfattning, ägare och prov överenskomna före byggstart. |
-| 1 · Dataskydd | Varje app beskriver vad dess backup faktiskt kan återställa. Explore provar berörda data med två gamla samtal, en sparad idé och dess utdrag. Write och Codex ansvarar för sina återställningsvägar. | Ursprungligt arbete går att öppna efter återställning på annan installation. Luckor redovisas per format. Explores biblioteksexport v3 omfattar exempelvis varken samtal eller idéer. |
+| 1 · Dataskydd | Varje app beskriver vad dess backup faktiskt kan återställa. Explore provar berörda data med två gamla samtal, en sparad idé och dess utdrag. Write och Codex ansvarar för sina återställningsvägar. | Ursprungligt arbete går att öppna efter återställning på annan installation. Alla datatyper som milstolpe A använder eller introducerar har en verifierad återställningsväg ([EXP-DP-01](#exp-dp-01--local-creative-recovery)). Synliga begränsningar får bara gälla data utanför A:s beroenden. I dag omfattar Explores biblioteksexport v3 varken samtal eller idéer. |
 | 2 · Minsta gemensamma kontrakt | Codex äger godkända mottagare, behörighet, leverans och status. Explore äger exakt förhandsvisning och beständig utgående kö. Write äger import till valt manus, kortets lokala ID och kvittot. | Samma leverans kan skickas igen efter avbrott. Rätt mottagare kan identifieras efter återställning. En avsiktlig kopia av ett manus går att skilja från originalet. Äldre Codex fungerar fortsatt med v1. |
 | A · Creative Discovery | Explore skickar bekräftad titel, beskrivning och valda repliker. Write öppnar det mottagna kortet eller visar en tydlig väg till det. | Författaren hittar sin redigerbara idé i rätt befintligt manus. Båda Free play-samtalen kan återupptas. Befintlig filexport finns kvar för fristående användning. |
 
 ### Tre beslut som behövs i RC2 före definitionen av A
 
 1. **Mottagarens identitet.** Dokumentera v1-semantiken: katalogens `workspaceId` anger vilken arbetsyta som läses, `recordId` vilken publicerad post som hämtas och `projectId` matchas mot Writes `sourceBookId` (bok-ID). Write och Codex fastställer en beständig referens till mottagarmanuset utan krav på delat manuskript eller gemensamt Creative Project. Beskriv hur en återställd bok känner igen tidigare leveranser och hur en avsiktlig kopia får egen mottagaridentitet. Prova även två manus med samma titel.
-2. **Täckning och återställning.** Ange per app och format vilka data som kan återskapas. Explore ansvarar för idé, utdrag, fryst leverans och utgående kö; Write för kortet och beständig koppling mellan leverans-ID och kort-ID; Codex för leveransstatus och mottaget kvitto. Dokumentera särskilt vad som händer om en part återställer en äldre kopia efter att en annan part hunnit importera. För varje datatyp som krävs i A ska etapp 1 ange en återställningsväg eller en synlig begränsning och dess konsekvens för godkännande. En markering ”ingår inte” beskriver täckningen men uppfyller i sig inget återställningsprov. Kalla dagens `ai-sandbox-library` **biblioteksexport** i användartexten och bevara formatmarkören för äldre filer. Skilj ljudfiler från röstinstruktioner och mediereferenser i täckningsmatrisen.
+2. **Täckning och återställning.** Ange per app och format vilka data som kan återskapas. Explore ansvarar för idé, utdrag, fryst leverans och utgående kö; Write för kortet och beständig koppling mellan leverans-ID och kort-ID; Codex för leveransstatus och mottaget kvitto. Dokumentera särskilt vad som händer om en part återställer en äldre kopia efter att en annan part hunnit importera. För varje datatyp som A använder eller introducerar ska etapp 1 ange en **verifierad återställningsväg**. En synlig begränsning är inte ett alternativ för dessa datatyper, utan får bara användas för data utanför A:s beroenden och bara om befintliga data inte äventyras (se [RC2 – Förtydligande av återställningskrav](#rc2--förtydligande-av-återställningskrav)). En markering ”ingår inte” beskriver täckningen men räknas inte som återställning. Kalla dagens `ai-sandbox-library` **biblioteksexport** i användartexten och bevara formatmarkören för äldre filer. Skilj ljudfiler från röstinstruktioner och mediereferenser i täckningsmatrisen.
 3. **Utdragens identitet.** Explore sparar redan en kopia av valda repliker när idén fångas. Utdragen har talare, roll, turnummer och text men saknar eget ID. Föreslaget kontrakt: tilldela även äldre utdrag stabila, opaka ID:n senast när idérevisionen för första gången förbereds för leverans. Spara dessa, revisionen, exakt godkänd titel, beskrivning och de valda textkopiorna tillsammans med köposten före första sändningsförsöket. Ett återförsök använder samma ID:n och innehåll. Turnumret anger ursprung. Ändra eller ta bort källsamtalet efter köläggning och kontrollera att Write ändå får exakt det förhandsvisade urvalet.
+
+### RC2 – Förtydligande av återställningskrav
+
+#### Obligatorisk återställningsbarhet
+
+Samtliga datatyper som milstolpe A använder eller introducerar ska omfattas av en verifierad återställningsväg innan milstolpen godkänns för release.
+
+En dokumenterad eller synlig begränsning är inte ett alternativ till återställningsbarhet för dessa datatyper.
+
+Synliga begränsningar får endast användas för data utanför den aktuella milstolpens beroenden, förutsatt att befintliga data inte äventyras.
+
+#### EXP-DP-01 – Local Creative Recovery
+
+**Klassificering:** BUILD
+
+**Ansvarig:** Explore
+
+**Utvecklingsetapp:** Data Protection Foundation
+
+Explore ska implementera lokal export och återläsning av sparade idéer och tillhörande källutdrag med bevarade identiteter.
+
+Återställning ska verifieras på en annan installation.
+
+När milstolpe A introducerar leveransköer, leveranspaket, operations-ID:n och leveransstatus ska motsvarande datatyper samtidigt omfattas av återställningsmekanismen.
+
+Write ansvarar för återställning av importerade Brainstorm-kort, importkvitton och mottagarmappningar.
+
+Codex ansvarar för återställning av den gemensamma leveransjournalen.
+
+#### Avgränsning
+
+Fullständig backup av Explores samtal, spelomgångar och ljud är en separat produktförbättring, såvida dessa data inte utgör nödvändiga beroenden för aktuell implementation.
+
+Befintliga samtal och spelomgångar ska alltid skyddas och verifieras vid migrationer som påverkar deras lagring.
+
+En redan sparad idé ska kunna återställas och överföras utan tillgång till sitt ursprungliga samtal.
+
+Ingen fullständig ny Codex-backupintegration krävs för milstolpe A.
+
+#### Releasegrind
+
+Milstolpe A får inte godkännas innan återställning av berörda kreativa data, leveranser och importkvitton har verifierats.
+
+Återställning av en äldre backup ska inte orsaka automatiska dubbletter, oavsiktliga omsändningar eller felaktiga besked om att ett tidigare importerat objekt fortfarande finns kvar.
 
 **Gemensamt acceptansprov för A**
 
 1. Prova ”Ge Emma halsbandet” och ”Behåll halsbandet” i två samtal. Spara en idé med två utdrag. Ändra urvalet till ett utdrag inför sändning. Kontrollera också titeln och beskrivningen, eftersom Explore kan ha fyllt dem med text från båda replikerna. Förhandsvisning, skickat material och vad Write får hämta ska stämma överens.
 2. Välj ett redan befintligt, godkänt manus. Leveransen fungerar utan projektkoppling, gemensam karaktär eller AI-anrop. Projektets gemensamma fakta förblir oförändrade. Prova en nekad mottagare och verifiera att inget innehåll blir tillgängligt där.
-3. Skicka när mottagaren är offline. Starta om Explore. Låt Write importera och avbryt före kvittot. Redigera kortet i Write och återförsök. Ett kort finns kvar med redigeringen bevarad. Om användaren raderat det visas det utfallet utan att kortet återskapas automatiskt. Prova även återställning från en äldre backup.
+3. Skicka när mottagaren är offline. Starta om Explore. Låt Write importera och avbryt före kvittot. Redigera kortet i Write och återförsök. Ett kort finns kvar med redigeringen bevarad. Om användaren raderat det visas det utfallet utan att kortet återskapas automatiskt. Prova även återställning från en äldre backup: den får inte ge automatiska dubbletter, oavsiktliga omsändningar eller ett felaktigt besked om att ett tidigare importerat objekt fortfarande finns kvar (releasegrind ovan).
 4. Mats och speltestaren använder flödet med ett riktigt manus. Anteckna om de hittar kortet, använder idén och väljer flödet igen framför manuell kopiering. Därefter beslutar produktägaren tillsammans med berörda appägare om nästa steg ska fortsätta, förenklas, pausas eller flyttas.
 
 **Arbetsfördelning i Explore.** För A föreslås Sol äga förhandsvisning och sändning från idévyn efter produktägarens tilldelning. Sonnet behöver bara kopplas in om gemensam appnavigation eller spelvyn berörs. Mats tilldelar även integrations- och lagringsfiler uttryckligen, så att en och samma leveranskö byggs. Astra granskar återprov och sparvägar. Write-teamet äger Brainstorm och Codex-teamet äger transporten.
