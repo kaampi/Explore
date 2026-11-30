@@ -45,7 +45,7 @@ Track this separately from the adventure creation guide.
 
 ## Shared image styles and character reference cards via Kaampi Codex
 
-- [ ] Revisit after the adventure creation guide is complete. Start by checking how Codex already shares records and image attachments between apps.
+- [ ] **ENABLE, milestone C.** Revisit shared styles, reference assets and pinned file revisions when the joint media stage has been approved after evaluation of earlier milestones. Local reference cards and guide portraits follow their existing Explore plan. See the [Explore development plan](utvecklingsplan-explore.sv.md).
 - Let authors share a custom style from Comic via Codex and select it in Explore with its name, prompt and optional preview image.
 - Let Explore, Comic and Write refer to the same versioned character reference card. An author could use Emma’s photographic card in Write and pair it with a drawn style in Explore or Comic.
 - Record the selected style and reference-card versions in the project. Let the author decide when to adopt a newer version. Include the approved game images with the adventure so it plays offline.
@@ -129,7 +129,13 @@ Part of the Adventure Builder pass (see the per-view checklist). Today the conne
 - [ ] A text for the journey, written by the author ("You climb down the wet ladder …"), used without AI and as a starting point for the AI.
 - [ ] Consequences on other ways and choices: see "Choices and connections with consequences" under Explore 2.0. Build the simpler panel first, so the consequences have somewhere clear to live.
 
+## Translate the engine's story text
+
+- [ ] The engine's own story text in `src/game/narration.ts` exists only in English, for example "health" in Look around ("Edda: here, 12/12 health.") and the combat lines. The rest of the app is translated (Swedish, English, Norwegian). Move each line to the play view, as the discovery line now is (`found` in `src/ui/play/storyRows.ts`, told with `pvFound`), or give `describeEvents` a language. Check: with Swedish selected, no English sentence from the engine appears in the story or in the combat log.
+
 ## Explore 2.0
+
+This is Explore’s independent product backlog. The [Explore development plan](utvecklingsplan-explore.sv.md) tracks the current sequence for sharing adventures and the separate Free play → Write integration.
 
 Ideas agreed for after the current plan (phases 1–6). Not designed yet: each item needs a design decision before it is built.
 

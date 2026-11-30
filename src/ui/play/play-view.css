@@ -999,6 +999,11 @@
     animation: none;
   }
 }
+.play-row--found {
+  font-style: italic;
+  color: var(--text-dim);
+}
+
 .play-row--goal {
   justify-content: center;
   font-weight: 600;
