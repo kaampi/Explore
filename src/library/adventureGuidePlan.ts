@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AdventureImageStyleSchema, ContentRatingSchema } from "./LibrarySchema";
 
 const key = z.string().regex(/^[a-z][a-z0-9-]*$/);
 const reference = z.string().min(1).optional();
@@ -119,7 +120,21 @@ export type GuidePlanInput = z.input<typeof GuidePlanSchema>;
 export const AdventureGuideDraftSchema = z.object({
   id: z.string().min(1),
   revision: z.number().int().positive(),
-  answers: z.object({ premise: z.string().min(1), authorNote: z.string() }),
+  answers: z.object({
+    premise: z.string().min(1),
+    authorNote: z.string(),
+    /** The answers of "About the game", written onto the adventure. Missing: nothing is set. */
+    setup: z
+      .object({
+        rulesetId: z.string().min(1).optional(),
+        voiceId: z.string().min(1).optional(),
+        genre: z.string().trim().max(60).optional(),
+        language: z.enum(["en", "sv", "nb"]).optional(),
+        contentRating: ContentRatingSchema.optional(),
+        imageStyle: AdventureImageStyleSchema.optional(),
+      })
+      .optional(),
+  }),
   plan: GuidePlanSchema,
   map: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("new") }),

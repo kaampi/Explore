@@ -49,6 +49,7 @@ describe("the interface languages", () => {
       "sci-fi",
       "data",
       "ammunition",
+      "standard",
     ]);
     const added = keys.slice(keys.indexOf("voiceInstructionPlaceholder") + 1);
 

@@ -439,3 +439,34 @@
     font-size: 1.15rem;
   }
 }
+
+/* "About the game": every question on one screen, each with an answer from the start. */
+.guide-setup {
+  display: grid;
+  gap: var(--space-4);
+  max-inline-size: 40rem;
+}
+
+.guide-setup__group {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.guide-setup__choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.guide-setup__choice img {
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+
+.guide-setup-line {
+  margin: 0 0 var(--space-3);
+}

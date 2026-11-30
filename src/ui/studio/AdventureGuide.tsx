@@ -1,6 +1,7 @@
 import { choiceHasContent, withoutChoice } from "../../library/guideChoices";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { useLanguageControls, useTranslate } from "../i18n/LanguageProvider";
+import { useLanguageControls, useTranslate, type TranslationKey } from "../i18n/LanguageProvider";
+import type { RulesetTemplate, VoiceTemplate } from "../../library/LibrarySchema";
 import { guideImages, guideMapPlaces, savedGuideImages } from "../../library/guideImages";
 import { buildGuideAdventure } from "../../library/buildGuideAdventure";
 import { publicCommands } from "../../game/catalog";
@@ -41,6 +42,13 @@ import { GuideAssistant } from "./GuideAssistant";
 import { GuideArrivalSuggestion } from "./GuideArrivalSuggestion";
 import { GuideImagePlan } from "./GuideImagePlan";
 import { GuideNextScene } from "./GuideNextScene";
+import {
+  exampleRulesetTemplates,
+  exampleVoiceTemplates,
+  mergeWithExamples,
+} from "../../library/exampleTemplates";
+import { GuideSetup } from "./GuideSetup";
+import { loadSetupMemory, saveSetupMemory } from "../../library/guideSetupStorage";
 import { GuideCompanion } from "./GuideCompanion";
 import { answerFor } from "../../library/guideCompanion";
 import { Button } from "../components/Button";
@@ -111,15 +119,30 @@ export function AdventureGuide({
     draft: GuideInterview;
     persisted: boolean;
     library: InterviewLibrary;
+    rulesets: RulesetTemplate[];
+    voices: VoiceTemplate[];
   }>();
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    void Promise.all([repo.loadGuideInterview(), readLibrary(repo)]).then(
-      ([draft, library]) => {
+    void Promise.all([
+      repo.loadGuideInterview(),
+      readLibrary(repo),
+      repo.listRulesets(),
+      repo.listVoices(),
+    ]).then(
+      ([draft, library, rulesets, voices]) => {
         if (active) {
           loadedRef.current = true;
-          setLoaded({ draft: draft ?? newGuideInterview(language), persisted: !!draft, library });
+          setLoaded({
+            // A new draft starts with "About the game".
+            draft: draft ?? { ...newGuideInterview(language), setupPending: true },
+            persisted: !!draft,
+            library,
+            // The examples that come with Explore are always there, as on the other pages.
+            rulesets: mergeWithExamples(rulesets, exampleRulesetTemplates(language)),
+            voices: mergeWithExamples(voices, exampleVoiceTemplates(language)),
+          });
         }
       },
       (reason: unknown) => {
@@ -162,6 +185,8 @@ function GuideWorkspace({
   draft: initial,
   persisted,
   library: initialLibrary,
+  rulesets,
+  voices,
   repo,
   sessionId,
   close,
@@ -169,7 +194,13 @@ function GuideWorkspace({
   openStoryboard,
   onCreated,
   closeRequest,
-}: Props & { draft: GuideInterview; persisted: boolean; library: InterviewLibrary }) {
+}: Props & {
+  draft: GuideInterview;
+  persisted: boolean;
+  library: InterviewLibrary;
+  rulesets: RulesetTemplate[];
+  voices: VoiceTemplate[];
+}) {
   const t = useTranslate();
   const language = useLanguageControls()?.language ?? "en";
   const [draft, setDraft] = useState(initial);
@@ -179,6 +210,10 @@ function GuideWorkspace({
   const [library, setLibrary] = useState(initialLibrary);
   const savedCampaign = library.campaigns.find(({ id }) => id === draft.appliedCampaignId);
   const [pane, setPane] = useState<"guide" | "plan">("guide");
+  // "About the game" opened again from the line in the header.
+  const [editingSetup, setEditingSetup] = useState(false);
+  const [setupMemory, setSetupMemory] = useState(loadSetupMemory);
+  const showSetup = !draft.appliedCampaignId && (draft.setupPending === true || editingSetup);
   const [flow, setFlow] = useState(false);
   const [review, setReview] = useState(false);
   const [openingPreview, setOpeningPreview] = useState(false);
@@ -815,7 +850,14 @@ function GuideWorkspace({
           {t("cgClose")}
         </button>
       </div>
-      {!draft.appliedCampaignId && (
+      {!draft.appliedCampaignId && !showSetup && draft.setupPending !== undefined && (
+        <p className="guide-setup-line">
+          <button type="button" disabled={busy || conflict} onClick={() => setEditingSetup(true)}>
+            {setupSummary(draft, rulesets, voices, t)}
+          </button>
+        </p>
+      )}
+      {!draft.appliedCampaignId && !showSetup && (
         <GuideProgress
           draft={draft}
           ready={preview?.ok === true}
@@ -832,7 +874,22 @@ function GuideWorkspace({
           {t("cgLoadLatestDraft")}
         </button>
       )}
-      {draft.appliedCampaignId ? (
+      {showSetup ? (
+        <GuideSetup
+          draft={draft}
+          rulesets={rulesets}
+          voices={voices}
+          memory={setupMemory}
+          disabled={busy || conflict}
+          reopened={editingSetup}
+          done={(answers, memory) => {
+            saveSetupMemory(memory);
+            setSetupMemory(memory);
+            setEditingSetup(false);
+            edit({ ...answers, setupPending: false });
+          }}
+        />
+      ) : draft.appliedCampaignId ? (
         <section className="guide-question">
           <h2>{t("cgSaved")}</h2>
           <div className="guide-buttons">
@@ -852,7 +909,11 @@ function GuideWorkspace({
               type="button"
               disabled={busy}
               onClick={() => {
-                edit({ ...newGuideInterview(language), appliedCampaignId: undefined });
+                edit({
+                  ...newGuideInterview(language),
+                  setupPending: true,
+                  appliedCampaignId: undefined,
+                });
                 setPane("guide");
               }}
             >
@@ -1124,4 +1185,18 @@ function GuideWorkspace({
       )}
     </>
   );
+}
+
+/** The line in the header: the answers of "About the game" in a few words. */
+function setupSummary(
+  draft: GuideInterview,
+  rulesets: RulesetTemplate[],
+  voices: VoiceTemplate[],
+  t: (key: TranslationKey, values?: Record<string, string | number>) => string,
+): string {
+  const type =
+    rulesets.find(({ id }) => id === draft.rulesetId)?.name ?? draft.genre ?? t("gsOther");
+  const language = t(({ en: "gsLangEn", sv: "gsLangSv", nb: "gsLangNb" } as const)[draft.language]);
+  const voice = voices.find(({ id }) => id === draft.voiceId)?.name ?? t("gsVoiceDefault");
+  return [type, language, t("gsNarrator", { voice })].join(" · ");
 }
