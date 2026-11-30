@@ -1,0 +1,74 @@
+# Utvecklingsplan för kaampi Explore
+
+30 november 2026 · Planförslag till produktägaren · Avstämd mot Explore på `main` vid `ab5ab52` och *kaampi 2.0 – Strategic Direction & Development Plan* från samma datum.
+
+## Vad vi vill att användaren ska kunna göra
+
+**Författaren** öppnar Free play, provar vad som händer om Sam ger Emma halsbandet och sparar en användbar replik. Explore ska ge värde redan här. Med godkänd Codex-anslutning ska författaren senare kunna skicka idén till Brainstorm i sitt befintliga Write-manus.
+
+**Äventyrsskaparen** skriver en spelbar öppning i guiden, provar den och bygger vidare scen för scen i Storyboard. Äventyret ska på sikt gå att överlämna till en annan spelare. Beskriv Free play som ett tillgängligt författarverktyg. Märk fristående spel och itch.io-export som planerad utveckling tills ett exporterat spel faktiskt har provats utanför Explore.
+
+Vi använder två arbetsköer. Lokala förbättringar kan släppas på Explores egen rytm. För Codex gäller **BUILD** för etapp 0–2 och milstolpe A, med separat definition och godkännande av varje etapp före implementation. **ENABLE** bevarar möjligheten till B, C och D. **EXPLORE LATER** samlar längre perspektiv. Mats beslutar om prioritet och ägare. Fördelningen av befintliga kodområden finns i [ägarbeslutet](ownership.sv.md).
+
+## 1. Nästa leveranser i Explore
+
+| Ordning | Uppdrag och ägare | Klart när |
+|---|---|---|
+| 1. Få nya guiden till testarna | Astra omgranskar Sols [#89](https://github.com/kaampi/Explore/pull/89) på `d010363`. GitHubs [verify och test-windows](https://github.com/kaampi/Explore/actions/runs/46399846428) är gröna. Följ upp lång text, återgång till rätt skrivfält och tydlig handling när en följd skrivs. | I 1280 × 800 kan man läsa sista stycket och handlingarna, återvända till steg 6 och se om följden gäller ”Ge” eller ”Behåll”. Bara **Använd förslaget** ersätter utkastet. Loggan och återöppning bevarar texten. Efter godkänd revision läggs den på main för Mats och speltestaren. |
+| 2. Prova den riktiga öppningen | Mats och speltestaren provar på det nya bygget från main. Sol tar guidens återkoppling. Sonnet tar fel i Storyboard eller spelvyn. | Utan instruktion om knappar: skriv två första intryck av Emma, jämför dem, spara ett och provspela. Notera var testaren tvekar. Upprepa skrivning och provspel med AI frånkopplad. |
+| 3. Färdigställ personer, bild och ljud per scen | Scenpersoner steg 1–3 finns på main via [#86](https://github.com/kaampi/Explore/pull/86). Efter provet av steg 3 tar Sonnet lokalt scenmedia i spelvyn och därefter i Storyboard, steg 4–5. Efter provet av steg 5 tar Sol guidens steg 6 via den gemensamma sparvägen. | Emma står i öppningen, spindeln först i scen två. Ett lyckat val visar spindeln och spelar upptäcktsljudet en gång. Efter återöppning består upptäckten. Ett misslyckat val lämnar henne dold. [Byggordning och återprov](scene-cast-media.sv.md) |
+| 4. Bygg vidare från Storyboard | Sol bygger nästa avgränsade paneluppgift mot det befintliga kontraktet. Sonnet äger ritytan och ingångarna från [#72](https://github.com/kaampi/Explore/pull/72) och [#78](https://github.com/kaampi/Explore/pull/78). Första föreslagna provet är **Fortsätt härifrån** från en vald scen. | En ny scen kan förhandsvisas, förkastas eller sparas med sin koppling. Övriga scener behåller sina lägen. Författaren kan provspela den godkända ändringen utan AI. [Panel och ägargräns](storyboard-ai.sv.md) |
+
+När ett nytt äventyr får en fråga om regelverk ska den använda de regelverk som faktiskt finns i biblioteket. Sol äger hur frågan ställs i guiden. Sonnet äger reglernas betydelse i motorn. Mats prioriterar det arbetet efter guideprovet. Det kan då avgöras om frågan hjälper författaren före första scenen eller passar bättre när öppningen provspelas.
+
+Lokala referenskort och porträtt fortsätter enligt det befintliga beslutet. Fält och versionshantering finns på main via [#83](https://github.com/kaampi/Explore/pull/83), och guidens B2-bildflöde via [#77](https://github.com/kaampi/Explore/pull/77). Den öppna [#80](https://github.com/kaampi/Explore/pull/80) gäller dokumentation. Stäm av texten mot dagens format före eventuell sammanslagning.
+
+### Egen rättning i Explore: importerad författarkunskap i spelarens AI
+
+Prioritera en separat rättning före milstolpe B. En karaktärs importerade Story Bible-fakta blir lore med tom nyckelordslista. Vid sessionsstart kan sådana poster bli aktiva kontextlager för modellen. Författarens beslut att kopiera ett kort behöver därför hållas isär från tillstånd att använda dess innehåll i en spelarsynlig AI-replik. [Import av fakta](../src/integrations/coreBible.ts) · [Sessionsstart](../src/session/createSession.ts) · [Sammanställning av AI-kontext](../src/context/ContextEngine.ts)
+
+Mats utser ägaren för import-/kontextgränsen. Föreslaget uppdrag till Sonnet är att följa det faktiska modellunderlaget i Free play och de övriga spelarvägar som använder importerad kunskap. Behåll uppgifterna på författarens kort. Låt det berörda innehållet bli tillgängligt för spelarens AI först efter ett uttryckligt val för det syftet. Vid import eller uppdatering av ändrad text måste valet avse rätt innehåll. Kontrollera även importerade beskrivningsfält och redan skapade kontextlager i äldre sparningar.
+
+**Återprov:** Ge Emma en särskiljande hemlighet i Story Bible. Importera henne och inspektera meddelandena till en simulerad modell i ett nytt och ett återöppnat samtal. Hemligheten ska saknas i författarunderlaget som förs vidare till spelarsvaret tills författaren tillåter den; efter tillstånd ska det valda faktumet kunna användas. Kortet och tidigare samtalshistorik ska bevaras. Provet använder en hemlighet som aldrig skrivits i samtalet. Att en modell kan få underlaget är belagt i koden; ett faktiskt röjande för en spelare har inte verifierats.
+
+## 2. Första Codex-integrationen: en Free play-idé till Write
+
+| Etapp | Ansvar och leverans | Underlag för godkännande |
+|---|---|---|
+| 0 · RC2 och inventering | Codex-gruppen konsoliderar RC2. Explore redovisar idé, utdrag, lagring och befintlig export. Write redovisar mottagande manus och kort. Mats utser en ägare för Explores idévy och leveranskö. | Dokumenterad betydelse för befintliga v1-ID:n och nya mottagar-/leverans-ID:n. Omfattning, ägare och prov överenskomna före byggstart. |
+| 1 · Dataskydd | Varje app beskriver vad dess backup faktiskt kan återställa. Explore provar berörda data med två gamla samtal, en sparad idé och dess utdrag. Write och Codex ansvarar för sina återställningsvägar. | Ursprungligt arbete går att öppna efter återställning på annan installation. Luckor redovisas per format. Explores biblioteksexport v3 omfattar exempelvis varken samtal eller idéer. |
+| 2 · Minsta gemensamma kontrakt | Codex äger godkända mottagare, behörighet, leverans och status. Explore äger exakt förhandsvisning och beständig utgående kö. Write äger import till valt manus, kortets lokala ID och kvittot. | Samma leverans kan skickas igen efter avbrott. Rätt mottagare kan identifieras efter återställning. En avsiktlig kopia av ett manus går att skilja från originalet. Äldre Codex fungerar fortsatt med v1. |
+| A · Creative Discovery | Explore skickar bekräftad titel, beskrivning och valda repliker. Write öppnar det mottagna kortet eller visar en tydlig väg till det. | Författaren hittar sin redigerbara idé i rätt befintligt manus. Båda Free play-samtalen kan återupptas. Befintlig filexport finns kvar för fristående användning. |
+
+### Tre beslut som behövs i RC2 före definitionen av A
+
+1. **Mottagarens identitet.** Dokumentera v1-semantiken: katalogens `workspaceId` anger vilken arbetsyta som läses, `recordId` vilken publicerad post som hämtas och `projectId` matchas mot Writes `sourceBookId` (bok-ID). Write och Codex fastställer en beständig referens till mottagarmanuset utan krav på delat manuskript eller gemensamt Creative Project. Beskriv hur en återställd bok känner igen tidigare leveranser och hur en avsiktlig kopia får egen mottagaridentitet. Prova även två manus med samma titel.
+2. **Täckning och återställning.** Ange per app och format vilka data som kan återskapas. Explore ansvarar för idé, utdrag, fryst leverans och utgående kö; Write för kortet och beständig koppling mellan leverans-ID och kort-ID; Codex för leveransstatus och mottaget kvitto. Dokumentera särskilt vad som händer om en part återställer en äldre kopia efter att en annan part hunnit importera. För varje datatyp som krävs i A ska etapp 1 ange en återställningsväg eller en synlig begränsning och dess konsekvens för godkännande. En markering ”ingår inte” beskriver täckningen men uppfyller i sig inget återställningsprov. Kalla dagens `ai-sandbox-library` **biblioteksexport** i användartexten och bevara formatmarkören för äldre filer. Skilj ljudfiler från röstinstruktioner och mediereferenser i täckningsmatrisen.
+3. **Utdragens identitet.** Explore sparar redan en kopia av valda repliker när idén fångas. Utdragen har talare, roll, turnummer och text men saknar eget ID. Föreslaget kontrakt: tilldela även äldre utdrag stabila, opaka ID:n senast när idérevisionen för första gången förbereds för leverans. Spara dessa, revisionen, exakt godkänd titel, beskrivning och de valda textkopiorna tillsammans med köposten före första sändningsförsöket. Ett återförsök använder samma ID:n och innehåll. Turnumret anger ursprung. Ändra eller ta bort källsamtalet efter köläggning och kontrollera att Write ändå får exakt det förhandsvisade urvalet.
+
+**Gemensamt acceptansprov för A**
+
+1. Prova ”Ge Emma halsbandet” och ”Behåll halsbandet” i två samtal. Spara en idé med två utdrag. Ändra urvalet till ett utdrag inför sändning. Kontrollera också titeln och beskrivningen, eftersom Explore kan ha fyllt dem med text från båda replikerna. Förhandsvisning, skickat material och vad Write får hämta ska stämma överens.
+2. Välj ett redan befintligt, godkänt manus. Leveransen fungerar utan projektkoppling, gemensam karaktär eller AI-anrop. Projektets gemensamma fakta förblir oförändrade. Prova en nekad mottagare och verifiera att inget innehåll blir tillgängligt där.
+3. Skicka när mottagaren är offline. Starta om Explore. Låt Write importera och avbryt före kvittot. Redigera kortet i Write och återförsök. Ett kort finns kvar med redigeringen bevarad. Om användaren raderat det visas det utfallet utan att kortet återskapas automatiskt. Prova även återställning från en äldre backup.
+4. Mats och speltestaren använder flödet med ett riktigt manus. Anteckna om de hittar kortet, använder idén och väljer flödet igen framför manuell kopiering. Därefter beslutar produktägaren tillsammans med berörda appägare om nästa steg ska fortsätta, förenklas, pausas eller flyttas.
+
+**Arbetsfördelning i Explore.** För A föreslås Sol äga förhandsvisning och sändning från idévyn efter produktägarens tilldelning. Sonnet behöver bara kopplas in om gemensam appnavigation eller spelvyn berörs. Mats tilldelar även integrations- och lagringsfiler uttryckligen, så att en och samma leveranskö byggs. Astra granskar återprov och sparvägar. Write-teamet äger Brainstorm och Codex-teamet äger transporten.
+
+## 3. Vad som ändras i tidigare planer
+
+| Tidigare plan | Reviderat beslut |
+|---|---|
+| Fas 6 i den äldre handlingsplanen tar upp import från manuskript, gruppimport och scenutkast. | Dessa v1-vägar har implementation i Explore och blir regressionsfall. Nästa gemensamma leverans går i andra riktningen, från Explore till Write. |
+| Delade bildstilar och referenskort skulle tas upp när guiden var klar. | Lokala kort, val av utseende och bildförslag har fortsatt produktvärde. Vidareutveckling av Codex-kopplingen (inklusive `codexCardRef`), hämtning från Codex, delade stilar och skydd av publicerade filversioner hör till **ENABLE C**, efter utvärdering och nytt beslut. |
+| Gemensamma karaktärer och röster ingick i den långsiktiga produktplanen. | **ENABLE B** gäller en gemensam Emma med granskning av lokala och inkommande ändringar. **ENABLE D** börjar med ett godkänt, versionslåst ljudprov. Deras infrastruktur beställs när respektive etapp godkänns. |
+| Delade miljöer för Write, Explore och Comic. | Bevara ett prov med en versionsbestämd planritning av Emmas värdshus som möjlig utökning av C. Comic kan använda två kameravinklar och Write samma plan för att bedöma en scen. Avancerad geometri och 3D hör till **EXPLORE LATER**. |
+| Explores tidigare 2.0-plan omfattar att dela och publicera äventyr. | Behåll det som en egen produktkö. Föreslagen ordning är **äventyrsfil → spoilerfri spelimport → fristående webbspel för itch.io**. Första provet är att en annan testare kan importera och spela ett exporterat äventyr offline, utan att egna karaktärer eller pågående sparningar skrivs över. Spelpubliceringen kan prioriteras oberoende av A–D. |
+
+Dialogträd, kartmöten, konsekvenser och alternativa regelsystem finns kvar i Explores produktdiskussion. Mats väljer nästa lokala uppgift utifrån spelproven. Förbättringar av guidens öppningsscen och pålitligheten hos sparade samtal kan släppas så snart de är granskade och testade.
+
+## Underlag
+
+- [Tidigare handlingsplan](../Explore_handlingsplan.sv.md) och [Explore 2.0 i produktkön](TODO.md#explore-20).
+- [Befintlig idéexport](idea-export.md), [idémodellen](../src/ideas/IdeaSchema.ts) och [bibliotekets backup](../src/library/libraryBackup.ts).
+- [V1-läsning av manuskript](../src/integrations/coreManuscriptReader.ts), [granskning av karaktärer](../src/integrations/coreCharacterUpdates.ts) och [lokala referenskort](reference-card.sv.md).

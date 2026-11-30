@@ -1,8 +1,8 @@
 # Handlingsplan: knyt ihop Explore
 
-Arbetsorder för en kodagent. Utgår från granskningen av commit `8957437` (8 november 2026). Planen beskriver arbete som ska göras, inte funktioner som finns.
+Den här handlingsplanen dokumenterar nuläget och arbetsordningen från 8 november 2026 vid `8957437`. För aktuella prioriteringar, ägare och Codex-etapper, se [Utvecklingsplan för kaampi Explore](docs/utvecklingsplan-explore.sv.md). Kontrollera varje äldre uppgift mot dagens implementation innan den tas upp på nytt.
 
-## Läget i korthet
+## Läget vid granskningen den 8 november
 
 Explore har två spelspår som aldrig möts:
 
@@ -114,20 +114,18 @@ Hela fasen är *Design först*. Underlag finns i `docs/TODO.md` ("Persistent pla
 - **5.2** Bestående platstillstånd per genomspelning.
 - **5.3** Restid och etapper mellan scener.
 
-## Fas 6 – Codex-loopen
+## Fas 6 – befintlig manuskriptimport och nästa integration
 
-**6.1** `CoreManuscripts.tsx` kan bara kopiera karaktärer. Lägg import av `locations`, `objects` och `groups` till platser, objekt och factions, med samma granskningssteg som karaktärer har i `coreCharacterUpdates.ts`.
+Den ursprungliga fasen omfattade import av platser, föremål och grupper, gruppimport till en värld samt händelser som scenutkast. Dessa vägar finns nu i [entitetsimporten](src/integrations/coreEntities.ts), [gruppimporten](src/integrations/coreBatch.ts) och [händelseimporten](src/integrations/coreEvents.ts). Bevara deras v1-beteende när nya Codex-förmågor införs.
 
-**6.2** "Create world from manuscript": välj flera poster och importera i ett svep.
-
-**6.3** `events` blir scenutkast i Storyboard – *Design först.*
+Nästa gemensamma leverans är **Free play → befintligt manus i Write → Brainstorm**. Dataskydd, ägare, godkännande och prov för respektive etapp finns i [utvecklingsplanen](docs/utvecklingsplan-explore.sv.md). Explores lokala utveckling fortsätter parallellt.
 
 ## Fas 7 – Löpande
 
 - Flytta synliga strängar till `LanguageProvider`; i dag översätts ett tjugotal. Ta bort svenska strängar ur engelskt läge (`CharacterImages.tsx`: "Visa bildarkiv").
 - Åtgärda varningen "React does not recognize the … prop on a DOM element" som syns i konsolen på startsidan.
 
-## Ordning
+## Ursprunglig ordning för arbetet från novembergranskningen
 
 Fas 1.1–1.4 → 2 → 3.1–3.5 → 3.6 → 4 → 1.5 → 5 → 6. Fas 7 kan göras när som helst.
 

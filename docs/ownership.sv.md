@@ -88,9 +88,6 @@ Förslagen beskrivs som en `AuthoringPatch`, som bara lägger till. Formatet och
 
 Om något går sönder i ett annat spårs område, meddelar den som upptäcker det produktägaren. Ägaren rättar det. Den som orsakade det rättar inte själv i någon annans område.
 
-## Pågående just nu
+## Aktuell arbetskö
 
-| Spår | Arbete |
-| --- | --- |
-| ChatGPT | B1 bildförslag (rättning), sedan B2. Guidens utseende. |
-| Claude | Mobiltestet som faller sedan #66 (spelvyn). "Utfall som ändrar värden", med formatförslaget först. `AuthoringPatch` och kontrollerna för AI-hjälpen i Storyboard. |
+[Utvecklingsplanen för Explore](utvecklingsplan-explore.sv.md) samlar aktuell ordning, prov och överlämningar för guiden, Storyboard och Codex-integrationen. Områdesägandet ovan gäller fortsatt. För nya områden, däribland idéleveransen till Write, utser produktägaren ansvarig innan bygget startar.
