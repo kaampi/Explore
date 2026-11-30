@@ -10,10 +10,22 @@ export type OpeningPreview = {
   actions: { id: string; label: string }[];
 };
 
-export function GuideOpeningPreview({ opening }: { opening: OpeningPreview }) {
+export function GuideOpeningPreview({
+  opening,
+  scrollable = false,
+}: {
+  opening: OpeningPreview;
+  /** A box that scrolls by itself, with the keyboard too. Beside the writing field. */
+  scrollable?: boolean;
+}) {
   const t = useTranslate();
   return (
-    <div className="guide-opening-preview">
+    <div
+      className="guide-opening-preview"
+      {...(scrollable
+        ? { "data-scrollable": "", tabIndex: 0, role: "region", "aria-label": t("cgPlayerPreview") }
+        : {})}
+    >
       {opening.image && <img className="guide-opening-image" src={opening.image} alt="" />}
       {opening.place && <p className="guide-opening-place">{opening.place}</p>}
       {opening.arrival.trim() ? (

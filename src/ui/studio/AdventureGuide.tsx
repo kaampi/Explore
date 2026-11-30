@@ -178,7 +178,9 @@ function GuideWorkspace({
   const [flow, setFlow] = useState(false);
   const [review, setReview] = useState(false);
   const [openingPreview, setOpeningPreview] = useState(false);
-  const [returnToArrival, setReturnToArrival] = useState(false);
+  // The step the opening was previewed from, and the step whose field gets focus when it is closed.
+  const [previewFrom, setPreviewFrom] = useState<GuideQuestion>("arrival");
+  const [returnTo, setReturnTo] = useState<GuideQuestion>();
   const [showPlan, setShowPlan] = useState(false);
   const [help, setHelp] = useState(false);
   const [existing, setExisting] = useState(false);
@@ -191,6 +193,8 @@ function GuideWorkspace({
   const [repair, setRepair] = useState<GuideDestinationRepair>();
   const heading = useRef<HTMLHeadingElement>(null);
   const arrivalId = useId();
+  const actionFieldId = useId();
+  const outcomeFieldId = useId();
   const { question, subject } = draft;
 
   function edit(change: Partial<GuideInterview>) {
@@ -240,11 +244,14 @@ function GuideWorkspace({
     if (pane === "guide") heading.current?.focus();
   }, [question, pane, review]);
   useEffect(() => {
-    if (returnToArrival && question === "arrival" && !openingPreview) {
-      document.getElementById(arrivalId)?.focus();
-      setReturnToArrival(false);
+    if (returnTo && question === returnTo && !openingPreview) {
+      const field = { arrival: arrivalId, action: actionFieldId, outcome: outcomeFieldId }[
+        returnTo as "arrival" | "action" | "outcome"
+      ];
+      document.getElementById(field)?.focus();
+      setReturnTo(undefined);
     }
-  }, [arrivalId, openingPreview, question, returnToArrival]);
+  }, [actionFieldId, arrivalId, openingPreview, outcomeFieldId, question, returnTo]);
   useEffect(() => {
     if (repair && pane === "plan" && !flow)
       document.getElementById(`guide-${repair.sceneId}-${repair.field}`)?.focus();
@@ -272,8 +279,9 @@ function GuideWorkspace({
   function closeOpeningPreview() {
     setOpeningPreview(false);
     if (busyRef.current || conflict) return;
-    if (question !== "arrival" || review || pane !== "guide") focusQuestion("arrival");
-    setReturnToArrival(true);
+    // Back to the step it was opened from, and to that step's own field.
+    if (question !== previewFrom || review || pane !== "guide") focusQuestion(previewFrom);
+    setReturnTo(previewFrom);
   }
 
   function chooseSubject(next: GuideSubject) {
@@ -638,6 +646,7 @@ function GuideWorkspace({
       action: (
         <>
           <GuideText
+            id={actionFieldId}
             label={t("cgAction")}
             value={currentChoice?.label ?? ""}
             change={answerAction}
@@ -652,7 +661,29 @@ function GuideWorkspace({
       ),
       outcome: (
         <>
+          {outcome?.label.trim() && (
+            <p className="guide-outcome-for">
+              {t("cgOutcomeFor", { label: outcome.label.trim() })}
+            </p>
+          )}
+          {draft.choices.filter(({ label }) => label.trim()).length > 1 && (
+            <div className="guide-buttons" role="group" aria-label={t("cgOutcomeWhich")}>
+              {draft.choices
+                .filter(({ label }) => label.trim())
+                .map((choice) => (
+                  <button
+                    type="button"
+                    key={choice.id}
+                    aria-pressed={choice.id === outcome?.id}
+                    onClick={() => setOutcomeId(choice.id)}
+                  >
+                    {choice.label.trim()}
+                  </button>
+                ))}
+            </div>
+          )}
           <GuideText
+            id={outcomeFieldId}
             label={t("cgOutcome")}
             value={outcome?.outcome ?? ""}
             multiline
@@ -871,7 +902,10 @@ function GuideWorkspace({
                   <Button
                     className="guide-open-preview"
                     variant="primary"
-                    onClick={() => setOpeningPreview(true)}
+                    onClick={() => {
+                      if (question) setPreviewFrom(question);
+                      setOpeningPreview(true);
+                    }}
                   >
                     {t("cgPreviewOpening")}
                   </Button>
@@ -969,7 +1003,7 @@ function GuideWorkspace({
           <aside className="guide-plan" aria-label={t("cgPlayerTab")}>
             <section aria-label={t("cgPlayerPreview")}>
               <h2>{t("cgPlayerPreview")}</h2>
-              <GuideOpeningPreview opening={opening} />
+              <GuideOpeningPreview opening={opening} scrollable />
             </section>
             <details className="guide-notes">
               <summary>{t("cgPrivateNotes")}</summary>

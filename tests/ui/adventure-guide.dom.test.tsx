@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { IDBFactory } from "fake-indexeddb";
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -317,6 +318,94 @@ function mockGuideModel(complete: (init?: RequestInit) => Response | Promise<Res
   );
   return chat;
 }
+
+it("returns from the preview to the step it was opened from, with that step's own field in focus", async () => {
+  const repo = new IndexedDBRepository(new IDBFactory(), "interview-preview-return");
+  const view = mountGuide(repo);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+  try {
+    await view.open();
+    await view.fill("Din idé", "En budcyklist hittar en övergiven väska.");
+    await view.click("Nästa");
+    await view.click("Gör öppningen spelbar");
+    await view.fill("Spelarens roll", "Sam", ".guide-question");
+    await view.click("Nästa");
+    await view.fill("Platsens namn", "Stationen", ".guide-question");
+    await view.click("Nästa");
+    await view.fill("Ankomst", "En väska står ensam vid bänken.");
+    await view.click("Nästa");
+    const current = () => view.host.querySelector('[aria-current="step"]')?.textContent ?? "";
+    // Step 5: the player's first action.
+    expect(current()).toContain("Något att göra");
+    await view.fill("Handling", "Ge väskan till vakten", ".guide-question");
+    await view.click("Förhandsvisa öppningen");
+    await view.click("Tillbaka och skriv");
+    expect(current()).toContain("Något att göra");
+    expect(document.activeElement).toBe(view.field("Handling", ".guide-question"));
+    // Step 6: the outcome says which action it is for, and returns to its own field.
+    await view.click("Nästa");
+    expect(current()).toContain("Vad som händer");
+    expect(view.host.querySelector(".guide-outcome-for")?.textContent).toContain(
+      "Ge väskan till vakten",
+    );
+    await view.fill("Följd", "Vakten nickar och tar den.");
+    await view.click("Förhandsvisa öppningen");
+    await view.click("Tillbaka och skriv");
+    expect(current()).toContain("Vad som händer");
+    expect(document.activeElement).toBe(view.field("Följd", ".guide-question"));
+  } finally {
+    await view.cleanup();
+  }
+});
+
+it("says which action an outcome is for when there are several, and lets the author switch", async () => {
+  const repo = new IndexedDBRepository(new IDBFactory(), "interview-outcome-for");
+  const interview = newGuideInterview("sv");
+  const ge = { ...newGuideChoice(), label: "Ge", outcome: "" };
+  const behall = { ...newGuideChoice(), label: "Behåll", outcome: "" };
+  await repo.saveGuideInterview(
+    {
+      ...interview,
+      premise: "Halsbandet",
+      role: { name: "Sam", note: "" },
+      opening: { ...interview.opening, arrival: "Emma ser på dig.", place: { name: "Baren" } },
+      choices: [ge, behall],
+      subject: "opening",
+      question: "outcome",
+    },
+    undefined,
+  );
+  const view = mountGuide(repo);
+  try {
+    await view.open();
+    const forText = () => view.host.querySelector(".guide-outcome-for")?.textContent ?? "";
+    expect(forText()).toContain("Ge");
+    const choose = (label: string) =>
+      Array.from(
+        view.host.querySelectorAll<HTMLButtonElement>(".guide-question [role=group] button"),
+      ).find((button) => button.textContent === label)!;
+    expect(choose("Ge").getAttribute("aria-pressed")).toBe("true");
+    await act(async () => choose("Behåll").click());
+    expect(forText()).toContain("Behåll");
+    await view.fill("Följd", "Emma andas ut.", ".guide-question");
+    const saved = await repo.loadGuideInterview();
+    expect(saved?.choices.find(({ label }) => label === "Behåll")?.outcome).toBe("Emma andas ut.");
+    expect(saved?.choices.find(({ label }) => label === "Ge")?.outcome).toBe("");
+  } finally {
+    await view.cleanup();
+  }
+});
+
+it("lets a long opening scroll, beside the field and in the full-window preview", () => {
+  const css = readFileSync("src/ui/studio/adventure-guide.css", "utf8");
+  // The full-window preview scrolls, with its heading and the way back kept in view.
+  expect(css).toMatch(/--bare:has\(\.guide-opening-dialog\)\s*\{[^}]*overflow-y:\s*auto/);
+  expect(css).toMatch(/\.guide-opening-dialog > header\s*\{[^}]*position:\s*sticky/);
+  // The box beside the writing field has its own height and scrolls.
+  expect(css).toMatch(
+    /\.guide-plan \.guide-opening-preview\[data-scrollable\]\s*\{[^}]*overflow-y:\s*auto/,
+  );
+});
 
 it("uses AI only on request, applies synopsis answers one by one, and plays the opening", async () => {
   const repo = new IndexedDBRepository(new IDBFactory(), "guide-synopsis");
