@@ -152,7 +152,9 @@ export function storyRows(
         });
         continue;
       }
-      if (turn.discovery) {
+      // A discovery turn saved before the play view told it (no `discoveredIds`) is plain prose with its
+      // own text, and is shown as that: told once, with the name it already has.
+      if (turn.discovery && turn.discoveredIds?.length) {
         rows.push({
           kind: "found",
           key: `t${turn.turn}`,
@@ -197,7 +199,9 @@ export function storyRows(
       const found = (entry?.events ?? []).flatMap((event) =>
         event.kind === "revealed" ? [nameOfActor(event.actorId) ?? event.actorId] : [],
       );
-      if (found.length > 0)
+      // An action saved before the play view told discoveries has the line in its own text already.
+      const toldAlready = /Du upptäcker: /.test(turn.content);
+      if (found.length > 0 && !toldAlready)
         rows.push({ kind: "found", key: `t${turn.turn}:found`, turn: turn.turn, names: found });
     }
     if (divider) rows.push(divider);
