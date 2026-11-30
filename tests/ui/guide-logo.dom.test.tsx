@@ -339,4 +339,8 @@ it("a suggestion that is waiting survives that the author keeps writing, and can
     )!,
   );
   expect(answerField().value).toBe("Rain taps the glass, my way.");
+  // The save that follows Use finishes before the test ends.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
 });

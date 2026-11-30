@@ -195,6 +195,14 @@ function GuideWorkspace({
   const arrivalId = useId();
   const actionFieldId = useId();
   const outcomeFieldId = useId();
+  // False once the guide has been closed: a save that finishes later must not update what is gone.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const { question, subject } = draft;
 
   function edit(change: Partial<GuideInterview>) {
@@ -209,9 +217,13 @@ function GuideWorkspace({
         await repo.saveGuideInterview(updated, savedVersion.current);
         savedVersion.current = updated;
       });
+    // The save goes on after the guide is closed; only what is shown is left alone then.
     void saveQueue.current.then(
-      () => setSaveError(""),
+      () => {
+        if (alive.current) setSaveError("");
+      },
       (reason: unknown) => {
+        if (!alive.current) return;
         if (reason instanceof GuideInterviewConflictError) {
           setConflict(true);
           setReview(false);
