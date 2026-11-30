@@ -1,6 +1,6 @@
 # Utvecklingsplan för kaampi Explore
 
-30 november 2026 · Planförslag till produktägaren · Revision 3 förtydligar återställningskravet för RC2. Avstämd mot Explore på `main` vid `ab5ab52` och *kaampi 2.0 – Strategic Direction & Development Plan* från samma datum.
+30 november 2026 · Planförslag till produktägaren · Revision 3 förtydligar återställningskravet och revision 4 AI-frihet och datasuveränitet för RC2. Avstämd mot Explore på `main` vid `ab5ab52` och *kaampi 2.0 – Strategic Direction & Development Plan* från samma datum.
 
 ## Vad vi vill att användaren ska kunna göra
 
@@ -90,12 +90,73 @@ Milstolpe A får inte godkännas innan återställning av berörda kreativa data
 
 Återställning av en äldre backup ska inte orsaka automatiska dubbletter, oavsiktliga omsändningar eller felaktiga besked om att ett tidigare importerat objekt fortfarande finns kvar.
 
+### RC2 – AI Freedom & Data Sovereignty: slutliga förtydliganden
+
+#### 1. Utan AI / Without AI
+
+Läget Utan AI ska förhindra generativa AI-anrop inom appens funktionalitet, inklusive automatiska bakgrundsanrop, sammanfattningar, faktainsamling och genererade förslag.
+
+Varje specialistapp ska definiera ett representativt kreativt arbetsflöde som kan genomföras och verifieras med generativ AI avstängd.
+
+Detta innebär inte att enskilda funktioner vars natur förutsätter AI måste fungera utan AI.
+
+#### 2. Definition av lokal och extern AI-behandling
+
+Klassificeringen av AI-behandling ska baseras på var informationen behandlas, inte enbart på den konfigurerade anslutningens adress.
+
+En lokalt konfigurerad anslutning som enligt tillgänglig information vidarebefordrar material till en extern tjänst ska omfattas av reglerna för extern AI-behandling.
+
+Appen ska tydligt skilja mellan känd lokal behandling, känd extern behandling och behandling vars fortsatta informationsflöde är okänt.
+
+Om materialet kräver lokal behandling och anslutningens lämplighet inte kan fastställas ska materialet inte överföras.
+
+Ingen automatisk övergång till extern AI är tillåten.
+
+Fullständig teknisk övervakning av externa servrars vidarebehandling ingår inte i den aktuella implementationen.
+
+#### 3. Okända eller saknade användningsrestriktioner
+
+Importerat material får användas i ett AI-anrop först när mottagaren kan fastställa att just den behandlingen är tillåten.
+
+Saknad eller okänd AI-policy innebär inte tillåtelse till AI-behandling.
+
+Okända restriktioner ska bevaras vid lokal sparning, återställning och vidare överföring.
+
+En klient som inte kan bevara en okänd restriktion ska inte utföra en operation som förstör eller försvagar den.
+
+Tillåten lokal läsning och redigering ska inte automatiskt blockeras enbart för att AI-policy saknas.
+
+#### 4. Milstolpe A
+
+Creative Exchange ska kunna genomföras helt utan generativ AI.
+
+Användaren ska före sändning kunna granska exakt vilken titel, beskrivning och vilka källutdrag som överförs.
+
+Mottagaren får endast tillgång till bekräftat material. Bortvalda utdrag får inte oavsiktligt följa med genom sammanställd beskrivning, metadata eller åtkomliga ursprungsreferenser.
+
+Import innebär inget automatiskt godkännande av AI-behandling.
+
+Mottaget material ska hållas utanför otillåtna AI-anrop även när användaren senare aktiverar en AI-motor.
+
+Detta ska verifieras genom konkreta acceptansprov.
+
+#### 5. Avgränsning
+
+Ingen generell AI-policyeditor, central AI Gateway eller avancerad gemensam kontextmotor krävs för milstolpe A.
+
+Nya Cloud AI-integrationer kräver separata produktbeslut inom respektive specialistapp.
+
+Befintlig utvecklingsordning för kaampi 2.0 kvarstår.
+
+**Local First. User Controlled.**
+
 **Gemensamt acceptansprov för A**
 
 1. Prova ”Ge Emma halsbandet” och ”Behåll halsbandet” i två samtal. Spara en idé med två utdrag. Ändra urvalet till ett utdrag inför sändning. Kontrollera också titeln och beskrivningen, eftersom Explore kan ha fyllt dem med text från båda replikerna. Förhandsvisning, skickat material och vad Write får hämta ska stämma överens.
 2. Välj ett redan befintligt, godkänt manus. Leveransen fungerar utan projektkoppling, gemensam karaktär eller AI-anrop. Projektets gemensamma fakta förblir oförändrade. Prova en nekad mottagare och verifiera att inget innehåll blir tillgängligt där.
 3. Skicka när mottagaren är offline. Starta om Explore. Låt Write importera och avbryt före kvittot. Redigera kortet i Write och återförsök. Ett kort finns kvar med redigeringen bevarad. Om användaren raderat det visas det utfallet utan att kortet återskapas automatiskt. Prova även återställning från en äldre backup: den får inte ge automatiska dubbletter, oavsiktliga omsändningar eller ett felaktigt besked om att ett tidigare importerat objekt fortfarande finns kvar (releasegrind ovan).
-4. Mats och speltestaren använder flödet med ett riktigt manus. Anteckna om de hittar kortet, använder idén och väljer flödet igen framför manuell kopiering. Därefter beslutar produktägaren tillsammans med berörda appägare om nästa steg ska fortsätta, förenklas, pausas eller flyttas.
+4. **AI-frihet och urval** (se [AI Freedom & Data Sovereignty](#rc2--ai-freedom--data-sovereignty-slutliga-förtydliganden)). Genomför hela flödet med generativ AI avstängd, utan automatiska bakgrundsanrop. Välj bort ett utdrag och kontrollera att det inte följer med genom den sammanställda beskrivningen, metadata eller åtkomliga ursprungsreferenser. Importera ett kort, aktivera sedan en AI-motor och kontrollera att det mottagna materialet inte används i något AI-anrop. Ett okänt användningsvillkor ska bevaras vid sparning, återställning och vidare överföring.
+5. Mats och speltestaren använder flödet med ett riktigt manus. Anteckna om de hittar kortet, använder idén och väljer flödet igen framför manuell kopiering. Därefter beslutar produktägaren tillsammans med berörda appägare om nästa steg ska fortsätta, förenklas, pausas eller flyttas.
 
 **Arbetsfördelning i Explore.** För A äger Sonnet Explore-sidan: förhandsvisning och sändning från idévyn, den utgående kön och lagringen. Det gäller hela Explore sedan 30 november ([ägarbeslutet](ownership.sv.md)). Kräver något Write, Comic, Audiobook eller Codex-transporten tas det gemensamma beslutet via Mats. Write-teamet äger Brainstorm och Codex-teamet äger transporten. Claude Opus granskar och godkänner återprov och sparvägar; korskontroll via Astra sker om Opus vill det.
 
