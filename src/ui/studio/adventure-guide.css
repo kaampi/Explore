@@ -422,6 +422,7 @@
 .guide-companion .companion {
   block-size: 100%;
   min-block-size: 0;
+  align-items: flex-start;
 }
 
 .guide-companion .companion__bubbles {

@@ -57,11 +57,14 @@ export function GuideCompanion({
   const { lessHelp, showIntro } = useMascot();
   const answer = answerFor(draft, question);
   const [quiet, setQuiet] = useState(false);
-  const first = useRef(true);
+  const seen = useRef({ question, answer });
   // Toned down while the author writes: from a change in the text until a moment after the last one.
+  // Arriving at a step, or going back to one, is not writing: the assistant is then at full strength.
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
+    const before = seen.current;
+    seen.current = { question, answer };
+    if (before.question !== question || before.answer === answer) {
+      setQuiet(false);
       return;
     }
     setQuiet(true);
