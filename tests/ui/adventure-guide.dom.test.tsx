@@ -407,6 +407,151 @@ it("lets a long opening scroll, beside the field and in the full-window preview"
   );
 });
 
+/** A guide draft with three actions, ready to be made into an adventure. */
+async function threeActions(repo: IndexedDBRepository, question: "outcome" | "action" = "outcome") {
+  const interview = newGuideInterview("sv");
+  const choice = (label: string, outcome: string) => ({ ...newGuideChoice(), label, outcome });
+  await repo.saveGuideInterview(
+    {
+      ...interview,
+      premise: "Halsbandet",
+      role: { name: "Sam", note: "" },
+      opening: { ...interview.opening, arrival: "Emma ser på dig.", place: { name: "Baren" } },
+      choices: [
+        choice("Ge", "Emma tar emot."),
+        choice("Fråga", "Emma tvekar."),
+        choice("Behåll", "Emma suckar."),
+      ],
+      subject: "opening",
+      question,
+    },
+    undefined,
+  );
+}
+const labelsInButtons = (host: HTMLElement) =>
+  Array.from(
+    host.querySelectorAll<HTMLButtonElement>(".guide-question [role=group] button"),
+    (b) => b.textContent,
+  );
+
+it("removes the middle of three actions from the outcome step: the buttons, the preview, the saved draft and the adventure", async () => {
+  const repo = new IndexedDBRepository(new IDBFactory(), "interview-remove-choice");
+  await threeActions(repo);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const view = mountGuide(repo);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+  try {
+    await view.open();
+    expect(labelsInButtons(view.host)).toEqual(["Ge", "Fråga", "Behåll"]);
+    const pick = async (label: string) => view.click(label, ".guide-question [role=group]");
+    await pick("Fråga");
+    expect(view.host.querySelector(".guide-outcome-for")?.textContent).toContain("Fråga");
+    await view.click("Ta bort handlingen", ".guide-question");
+    // Asked first, by name, because the action has an outcome.
+    expect(confirm).toHaveBeenCalledWith("Ta bort ”Fråga” och dess följd?");
+    expect(labelsInButtons(view.host)).toEqual(["Ge", "Behåll"]);
+    // It was the one chosen, so the next one is chosen.
+    expect(view.host.querySelector(".guide-outcome-for")?.textContent).toContain("Behåll");
+    expect(
+      view.host.querySelector(".guide-question [role=group] [aria-pressed=true]")?.textContent,
+    ).toBe("Behåll");
+    // The draft is saved with two actions, and nothing else in it changed.
+    await view.until(async () => {
+      const saved = await repo.loadGuideInterview();
+      expect(saved?.choices.map((c) => c.label)).toEqual(["Ge", "Behåll"]);
+      expect(saved?.opening.arrival).toBe("Emma ser på dig.");
+      expect(saved?.later).toEqual([]);
+    });
+    // The preview lists the two.
+    await view.click("Förhandsvisa öppningen");
+    expect(
+      Array.from(view.host.querySelectorAll("dialog[open] li"), (li) => li.textContent),
+    ).toEqual(["Ge", "Behåll"]);
+    await view.click("Tillbaka och skriv");
+    // And so does the adventure that is made.
+    await view.click("Nästa");
+    await view.click("Granska och skapa äventyr");
+    const approve = Array.from(view.host.querySelectorAll("button")).find(
+      (button) => button.textContent === "Godkänn och skapa",
+    )!;
+    await act(async () => approve.click());
+    await view.until(() => expect(view.host.textContent).toContain("Äventyret är sparat"));
+    const [campaign] = await repo.listCampaigns();
+    const labels = campaign!.scenes[0]!.encounter!.definition.interactions.map((i) => i.label);
+    expect(labels).toEqual(expect.arrayContaining(["Ge", "Behåll"]));
+    expect(labels).not.toContain("Fråga");
+    expect(campaign!.scenes).toHaveLength(1);
+  } finally {
+    confirm.mockRestore();
+    await view.cleanup();
+  }
+});
+
+it("removes an action from the plan too, and does not ask about one with nothing but a name", async () => {
+  const repo = new IndexedDBRepository(new IDBFactory(), "interview-remove-choice-plan");
+  const interview = newGuideInterview("sv");
+  const bare = { ...newGuideChoice(), label: "Ropa", outcome: "" };
+  const full = { ...newGuideChoice(), label: "Ge", outcome: "Emma tar emot." };
+  await repo.saveGuideInterview(
+    {
+      ...interview,
+      premise: "Halsbandet",
+      opening: { ...interview.opening, arrival: "Emma ser på dig.", place: { name: "Baren" } },
+      choices: [full, bare],
+      subject: "opening",
+      question: "action",
+    },
+    undefined,
+  );
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const view = mountGuide(repo);
+  try {
+    await view.open();
+    await view.click("Spelarens sida", ".guide-mobile-tabs");
+    const planButtons = () =>
+      Array.from(view.host.querySelectorAll<HTMLButtonElement>(".guide-plan button")).filter(
+        (b) => b.textContent === "Ta bort handlingen",
+      );
+    if (!planButtons().length) await view.reveal("Spelarens val");
+    expect(planButtons()).toHaveLength(2);
+    // The one with only a name goes at once.
+    await act(async () => planButtons()[1]!.click());
+    expect(confirm).not.toHaveBeenCalled();
+    expect(planButtons()).toHaveLength(1);
+    // The one with an outcome is asked about, by name.
+    await act(async () => planButtons()[0]!.click());
+    expect(confirm).toHaveBeenCalledWith("Ta bort ”Ge” och dess följd?");
+    expect(planButtons()).toHaveLength(0);
+    await view.until(async () => expect((await repo.loadGuideInterview())?.choices).toEqual([]));
+    // Saying no leaves it as it was.
+  } finally {
+    confirm.mockRestore();
+    await view.cleanup();
+  }
+});
+
+it("keeps an action when the author says no, and leaves the scenes and the other actions as they were", async () => {
+  const repo = new IndexedDBRepository(new IDBFactory(), "interview-remove-choice-no");
+  await threeActions(repo);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  const view = mountGuide(repo);
+  try {
+    await view.open();
+    await view.click("Fråga", ".guide-question [role=group]");
+    await view.click("Ta bort handlingen", ".guide-question");
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(labelsInButtons(view.host)).toEqual(["Ge", "Fråga", "Behåll"]);
+    expect((await repo.loadGuideInterview())?.choices.map((c) => c.label)).toEqual([
+      "Ge",
+      "Fråga",
+      "Behåll",
+    ]);
+  } finally {
+    confirm.mockRestore();
+    await view.cleanup();
+  }
+});
+
 it("uses AI only on request, applies synopsis answers one by one, and plays the opening", async () => {
   const repo = new IndexedDBRepository(new IDBFactory(), "guide-synopsis");
   const draft = newGuideInterview();

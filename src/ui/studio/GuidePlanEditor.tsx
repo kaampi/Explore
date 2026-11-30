@@ -1,3 +1,4 @@
+import { choiceHasContent, withoutChoice } from "../../library/guideChoices";
 import { useState, type ReactNode } from "react";
 import { useTranslate } from "../i18n/LanguageProvider";
 import { adventureMapPlaces } from "../../library/adventureMap";
@@ -565,6 +566,24 @@ export function GuidePlanEditor({
                         {t("cgRemoveLink")}
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        // A choice with an outcome or a link is asked about, by name, first.
+                        if (
+                          choiceHasContent(choice) &&
+                          !window.confirm(
+                            t("cgRemoveChoiceAsk", {
+                              name: choice.label.trim() || t("psUntitledAction"),
+                            }),
+                          )
+                        )
+                          return;
+                        edit({ choices: withoutChoice(draft.choices, choice.id).choices });
+                      }}
+                    >
+                      {t("cgRemoveChoice")}
+                    </button>
                   </fieldset>
                 );
               })}
