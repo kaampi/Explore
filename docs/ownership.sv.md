@@ -1,6 +1,6 @@
 # Vem gör vad i Explore
 
-Beslutat 24 november 2026. **Ändrat 30 november 2026: hela Explore ägs av Claude-spåret.** Claude designar och granskar, Sonnet bygger, och det gäller alla områden nedan, även guiden, AI-hjälpen i Storyboard, cut-scenes och sparandet. ChatGPT-spåret (Sol, Astra) arbetar framöver med Write, Comic och Audiobook. Produktägaren avgör om och när Astra ger en oberoende granskning av Explore; tills dess granskar Claude.
+Beslutat 24 november 2026. **Ändrat 30 november 2026: hela Explore ägs av Claude-spåret.** Claude designar och granskar, Sonnet bygger, och det gäller alla områden nedan, även guiden, AI-hjälpen i Storyboard, cut-scenes och sparandet. ChatGPT-spåret (Sol, Astra) arbetar framöver med Write, Comic och Audiobook. **Claude Opus är i första hand den som granskar och godkänner** Sonnets arbete. Viss korskontroll kan ske via Astra om Opus vill det. Sonnet ser Opus som kontrollant.
 
 Produktägaren bestämmer vad som görs och samordnar mellan apparna. Ingen ändrar i en annan apps kod utan att gå via produktägaren (se "Integrationer mellan apparna").
 
