@@ -16,6 +16,8 @@ type Turn = {
   cutsceneId?: string;
   /** The notice of a person a film found: told as plain prose, in the film's place in the queue. */
   discovery?: boolean;
+  /** Who the film found, for the turn that tells it. */
+  discoveredIds?: string[];
   adventureSceneId?: string;
   actionSceneId?: string;
   speakerId?: string;
@@ -29,6 +31,8 @@ export type StoryRow =
   /** Running prose: no bubble, no label. */
   | { kind: "narrator"; key: string; turn: number; text: string }
   | { kind: "cutscene"; key: string; turn: number; title: string; text: string }
+  /** Someone hidden has been found. Told by the view, in the player's language: "You discover: X." */
+  | { kind: "found"; key: string; turn: number; names: string[] }
   /** What the player said: "YOU · SAY", a quote. */
   | { kind: "say"; key: string; turn: number; text: string }
   /** What the player did: "YOU · DO", the name of the action. */
@@ -148,6 +152,15 @@ export function storyRows(
         });
         continue;
       }
+      if (turn.discovery) {
+        rows.push({
+          kind: "found",
+          key: `t${turn.turn}`,
+          turn: turn.turn,
+          names: (turn.discoveredIds ?? []).map((actorId) => nameOfActor(actorId) ?? actorId),
+        });
+        continue;
+      }
       for (const [i, check] of (entry?.checks ?? []).entries())
         rows.push({
           kind: "check",
@@ -180,6 +193,12 @@ export function storyRows(
             }
           : { kind: "narrator", key: `t${turn.turn}`, turn: turn.turn, text: turn.content },
       );
+      // Whoever this action found: told once, after what the action itself said.
+      const found = (entry?.events ?? []).flatMap((event) =>
+        event.kind === "revealed" ? [nameOfActor(event.actorId) ?? event.actorId] : [],
+      );
+      if (found.length > 0)
+        rows.push({ kind: "found", key: `t${turn.turn}:found`, turn: turn.turn, names: found });
     }
     if (divider) rows.push(divider);
   }

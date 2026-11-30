@@ -20,6 +20,13 @@ export function actionLabel(d: EncounterDefinition, s: EncounterState, action: E
   if (action.kind === "say") return action.text;
   return { defend: "Defend", "end-turn": "End turn", look: "Look around" }[action.kind];
 }
+/**
+ * The plain text of a discovery, for the places that read the story as text and not through the play
+ * view: the memory of the story, exports. The play view shows its own line, in the player's language.
+ */
+export function discoveryNotice(names: string[]): string {
+  return `You discover: ${names.join(", ")}.`;
+}
 /** Rendering describes committed facts; it has no path back into the simulation. */
 export function describeEvents(
   d: EncounterDefinition,
@@ -69,13 +76,15 @@ export function describeEvents(
         case "interaction":
           return event.text;
         case "revealed":
-          return `Du upptäcker: ${who(event.actorId)}.`;
+          // Told by the play view, in the player's language: see `found` in storyRows.
+          return "";
         case "look":
           return `${encounterDescription(d, s)} ${visibleActors(s)
             .map(
               (a) =>
                 `${a.name}: ${where(a.position)}, ${a.hp}/${a.maxHp} health${a.disposition !== "active" ? ", " + a.disposition : ""}.`,
             )
+            .filter(Boolean)
             .join(" ")}`;
       }
     })

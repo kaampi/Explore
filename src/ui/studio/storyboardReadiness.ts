@@ -439,10 +439,6 @@ function draftWarning(scene: CampaignScene): StoryboardIssue {
 }
 
 /**
- * The author's own arrival text names a person who is hidden when the scene starts. The text is
- * the author's choice and is never changed; this only says so.
- */
-/**
  * The actions the player can be shown before a hidden person is found: those whose conditions
  * can be met without the facts that reveal them. Facts the scene's own actions set count once
  * those actions can be done, except the outcome that reveals the person. Facts set elsewhere
@@ -487,6 +483,52 @@ function offeredBeforeFound(
   return game.definition.interactions.filter((action) => offered.has(action.id));
 }
 
+/**
+ * An action starts a fight, can be chosen before the hostile person who is hidden has been found,
+ * and no hostile person is in view when the scene starts. Chosen then, it starts no fight, so the
+ * author is told. Nothing in the engine changes: the action is still valid, and starts the fight
+ * once the person has been found.
+ */
+function fightWithoutOpponentIssues(campaign: CampaignTemplate): StoryboardIssue[] {
+  const found: StoryboardIssue[] = [];
+  for (const scene of campaign.scenes) {
+    const game = scene.encounter;
+    if (!game || sceneFormat(scene) === "earlier" || isOpenDraft(scene)) continue;
+    const hostile = Object.values(game.state.actors).filter(
+      (actor) => actor.id !== game.definition.playerId && isHostile(game, actor),
+    );
+    const isHidden = (actor: (typeof hostile)[number]) =>
+      !!actor.requiresFlags?.length &&
+      !actor.requiresFlags.every((flag) => game.state.flags.includes(flag));
+    const hidden = hostile.filter(isHidden);
+    // Someone hostile in view at the start: a fight can start. No one hostile at all is another check.
+    if (hidden.length === 0 || hostile.length > hidden.length) continue;
+    const offered = offeredBeforeFound(campaign, scene, [
+      ...new Set(hidden.flatMap((actor) => actor.requiresFlags ?? [])),
+    ]);
+    const names = hidden.map((actor) => actor.name).join(", ");
+    for (const action of offered) {
+      const startsFight = [...action.success.effects, ...action.failure.effects].some(
+        (effect) => effect.kind === "start-combat",
+      );
+      if (!startsFight) continue;
+      found.push({
+        kind: "scene",
+        id: scene.id,
+        field: "action",
+        action: { id: action.id, field: "label" },
+        message: `“${action.label.trim() || "Untitled action"}” in “${scene.name.trim() || "Untitled scene"}” starts a fight, but no hostile person is in view until ${names} ${hidden.length > 1 ? "are" : "is"} discovered, and the action can be chosen before that. It does not start any fight until then. Let it need the discovery, or let ${hidden.length > 1 ? "them" : "the person"} be seen from the start.`,
+      });
+    }
+  }
+  return found;
+}
+
+/**
+ * The author's own text names a person who is hidden when the scene starts: the arrival text, or the
+ * name or description of an action the player can be shown before finding them. The text is the
+ * author's choice and is never changed; this only says so.
+ */
 function hiddenNameIssues(campaign: CampaignTemplate): StoryboardIssue[] {
   const found: StoryboardIssue[] = [];
   const plain = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ")} `;
@@ -557,6 +599,7 @@ export function storyboardWarnings(
     ...unreachablePositionIssues(campaign),
     ...missingSkillIssues(campaign),
     ...hiddenNameIssues(campaign),
+    ...fightWithoutOpponentIssues(campaign),
   ];
   const reach = reachableFromStart(campaign);
   const labels = new Map(adventureFacts(campaign).map((fact) => [fact.id, fact.label]));
