@@ -48,6 +48,7 @@ import {
   mergeWithExamples,
 } from "../../library/exampleTemplates";
 import { GuideSetup } from "./GuideSetup";
+import { rememberSetup } from "../../library/guideSetup";
 import { loadSetupMemory, saveSetupMemory } from "../../library/guideSetupStorage";
 import { GuideCompanion } from "./GuideCompanion";
 import { answerFor } from "../../library/guideCompanion";
@@ -136,7 +137,10 @@ export function AdventureGuide({
           loadedRef.current = true;
           setLoaded({
             // A new draft starts with "About the game".
-            draft: draft ?? { ...newGuideInterview(language), setupPending: true },
+            draft: draft ?? {
+              ...newGuideInterview(loadSetupMemory().language ?? "en"),
+              setupPending: true,
+            },
             persisted: !!draft,
             library,
             // The examples that come with Explore are always there, as on the other pages.
@@ -280,7 +284,10 @@ function GuideWorkspace({
     void run(async () => {
       await saveQueue.current.catch(() => {});
       const current = await repo.loadGuideInterview();
-      const reloaded = current ?? newGuideInterview(language);
+      const reloaded = current ?? {
+        ...newGuideInterview(loadSetupMemory().language ?? "en"),
+        setupPending: true,
+      };
       if (reloaded.appliedCampaignId) setLibrary(await readLibrary(repo));
       savedVersion.current = current;
       latest.current = reloaded;
@@ -446,6 +453,21 @@ function GuideWorkspace({
         throw reason;
       });
       const applied = { ...draft, revision: draft.revision + 1, appliedCampaignId: campaign.id };
+      // What was chosen on "About the game" is remembered once the adventure exists, not before.
+      if (draft.setupPending === false) {
+        const style = draft.imageStyle?.origin?.styleId ?? draft.imageStyle?.id;
+        const kept = draft.rulesetId ? setupMemory.style[draft.rulesetId] : undefined;
+        const memory = {
+          ...rememberSetup(setupMemory, {
+            rulesetId: draft.rulesetId,
+            voiceId: draft.voiceId,
+            styleId: style ?? (kept || undefined),
+          }),
+          language: draft.language,
+        };
+        saveSetupMemory(memory);
+        setSetupMemory(memory);
+      }
       latest.current = applied;
       savedVersion.current = applied;
       setDraft(applied);
@@ -882,9 +904,7 @@ function GuideWorkspace({
           memory={setupMemory}
           disabled={busy || conflict}
           reopened={editingSetup}
-          done={(answers, memory) => {
-            saveSetupMemory(memory);
-            setSetupMemory(memory);
+          done={(answers) => {
             setEditingSetup(false);
             edit({ ...answers, setupPending: false });
           }}
@@ -910,7 +930,7 @@ function GuideWorkspace({
               disabled={busy}
               onClick={() => {
                 edit({
-                  ...newGuideInterview(language),
+                  ...newGuideInterview(setupMemory.language ?? "en"),
                   setupPending: true,
                   appliedCampaignId: undefined,
                 });

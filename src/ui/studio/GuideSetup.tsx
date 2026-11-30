@@ -39,7 +39,7 @@ export function GuideSetup({
   disabled: boolean;
   /** Opened again from the header: the button says "Done", and the first-time defaults are not applied. */
   reopened: boolean;
-  done: (answers: SetupAnswers, memory: SetupMemoryStored) => void;
+  done: (answers: SetupAnswers) => void;
 }) {
   const t = useTranslate();
   const rulesetIds = rulesets.map(({ id }) => id);
@@ -75,14 +75,7 @@ export function GuideSetup({
       language,
       contentRating: mature ? "mature" : "general",
     };
-    // The style is not chosen on this screen yet, so what is remembered for it stays as it was.
-    done(answers, {
-      ...memory,
-      ...(selectedRuleset
-        ? { rulesetId: selectedRuleset, voice: { ...memory.voice, [selectedRuleset]: voice ?? "" } }
-        : {}),
-      language,
-    });
+    done(answers);
   }
 
   return (

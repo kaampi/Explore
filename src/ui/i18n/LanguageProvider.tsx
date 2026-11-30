@@ -2203,7 +2203,8 @@ const labels = {
     gsLangNb: "Norwegian",
     gsNarrator: "Narrator: {voice}",
     gsChange: "Change the basics of the game",
-    gsMatureHelp: "No: the AI never writes or suggests adult content for this adventure.",
+    gsMatureHelp:
+      "No: the AI help is asked not to write or suggest adult content. You always see a suggestion before it is used.",
     gcThePlayer: "the player",
     gcThePlace: "the place",
     gcWrittenPreview:
@@ -3454,7 +3455,8 @@ const labels = {
     gsLangNb: "Norska",
     gsNarrator: "Berättare: {voice}",
     gsChange: "Ändra spelets grunder",
-    gsMatureHelp: "Nej: AI:n skriver eller föreslår aldrig vuxet innehåll för det här äventyret.",
+    gsMatureHelp:
+      "Nej: AI-hjälpen ombeds att inte skriva eller föreslå vuxet innehåll. Du ser alltid ett förslag innan det används.",
     gcThePlayer: "spelaren",
     gcThePlace: "platsen",
     gcWrittenPreview:
@@ -4702,7 +4704,8 @@ const labels = {
     gsLangNb: "Norsk",
     gsNarrator: "Forteller: {voice}",
     gsChange: "Endre grunnene for spillet",
-    gsMatureHelp: "Nei: AI-en skriver eller foreslår aldri voksent innhold for dette eventyret.",
+    gsMatureHelp:
+      "Nei: AI-hjelpen blir bedt om å ikke skrive eller foreslå voksent innhold. Du ser alltid et forslag før det brukes.",
     gcThePlayer: "spilleren",
     gcThePlace: "stedet",
     gcWrittenPreview:

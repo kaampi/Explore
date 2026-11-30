@@ -132,8 +132,14 @@ function mountGuide(
     fill,
     reveal,
     /** Opens the guide. A new draft starts with "About the game": by default it is passed with Continue. */
-    open: async (passSetup = true) => {
+    open: async (passSetup = true, remember = true) => {
       localStorage.setItem("sandboxai:interface-language", language);
+      // Most tests are in one language: a new draft takes it from what Explore remembers.
+      if (remember && localStorage.getItem("explore.guide-setup") === null)
+        localStorage.setItem(
+          "explore.guide-setup",
+          JSON.stringify({ voice: {}, style: {}, language }),
+        );
       await act(async () =>
         root.render(
           <LanguageProvider>
@@ -1988,17 +1994,6 @@ describe("About the game", () => {
     } finally {
       await view.cleanup();
     }
-    // The next new adventure starts from Noir with the voice chosen for Noir.
-    const next = mountGuide(await seeded("setup-voice-next"));
-    try {
-      await next.open(false);
-      expect(checkedType(next.host)).toBe("Noir");
-      expect((next.field("Berättarröst") as HTMLSelectElement).selectedOptions[0]?.text).toBe(
-        "Cozy",
-      );
-    } finally {
-      await next.cleanup();
-    }
   });
 
   it("keeps what is written under Other … as a genre with no rule-set", async () => {
@@ -2041,6 +2036,79 @@ describe("About the game", () => {
       expect(view.host.querySelector(".guide-setup")).toBeNull();
       expect(view.host.querySelector(".guide-setup-line")).toBeNull();
       expect(view.host.querySelector(".guide-columns")).not.toBeNull();
+    } finally {
+      await view.cleanup();
+    }
+  });
+
+  it("starts a new draft in English when nothing is remembered, whatever the language of the app", async () => {
+    localStorage.clear();
+    const repo = await seeded("setup-language");
+    const view = mountGuide(repo, "sv");
+    try {
+      await view.open(false, false);
+      expect((view.field("Språk") as HTMLSelectElement).value).toBe("en");
+      await view.click("Fortsätt");
+      const saved = await vi.waitFor(async () => {
+        const draft = await repo.loadGuideInterview();
+        expect(draft?.setupPending).toBe(false);
+        return draft!;
+      });
+      expect(saved.language).toBe("en");
+      // Choosing a language does not remember it yet: that happens when the adventure is made.
+      expect(localStorage.getItem("explore.guide-setup")).toBeNull();
+    } finally {
+      await view.cleanup();
+    }
+  });
+
+  it("remembers the choices when the adventure is made, and offers them the next time", async () => {
+    localStorage.clear();
+    const repo = await seeded("setup-remember");
+    const interview = newGuideInterview("nb");
+    await repo.saveGuideInterview(
+      {
+        ...interview,
+        setupPending: false,
+        rulesetId: "example-ruleset-noir",
+        voiceId: "example-voice-cozy",
+        contentRating: "general" as const,
+        premise: "Halsbandet",
+        role: { name: "Sam", note: "" },
+        opening: { ...interview.opening, arrival: "Emma ser på dig.", place: { name: "Baren" } },
+        choices: [{ ...newGuideChoice(), label: "Fråga", outcome: "Emma tvekar." }],
+        subject: "opening",
+        question: "outcome",
+      },
+      undefined,
+    );
+    const view = mountGuide(repo, "sv");
+    try {
+      await view.open(true, false);
+      expect(localStorage.getItem("explore.guide-setup")).toBeNull();
+      await view.click("Nästa");
+      await view.click("Granska och skapa äventyr");
+      await view.click("Godkänn och skapa");
+      await view.until(() => expect(view.host.textContent).toContain("Äventyret är sparat"));
+      const [campaign] = await repo.listCampaigns();
+      expect(campaign).toMatchObject({
+        rulesetId: "example-ruleset-noir",
+        voiceId: "example-voice-cozy",
+        language: "nb",
+        contentRating: "general",
+      });
+      const memory = JSON.parse(localStorage.getItem("explore.guide-setup")!);
+      expect(memory.language).toBe("nb");
+      expect(memory.rulesetId).toBe("example-ruleset-noir");
+      expect(memory.voice["example-ruleset-noir"]).toBe("example-voice-cozy");
+      // A new idea starts in Norwegian, from Noir with the voice chosen for it.
+      await view.click("Börja med en ny idé");
+      await view.until(() => expect(view.host.querySelector(".guide-setup")).not.toBeNull());
+      expect((view.field("Språk") as HTMLSelectElement).value).toBe("nb");
+      expect(checkedType(view.host)).toBe("Noir");
+      expect((view.field("Berättarröst") as HTMLSelectElement).selectedOptions[0]?.text).toBe(
+        "Cozy",
+      );
     } finally {
       await view.cleanup();
     }
