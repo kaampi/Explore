@@ -45,7 +45,7 @@ Track this separately from the adventure creation guide.
 
 ## Shared image styles and character reference cards via Kaampi Codex
 
-- [ ] Revisit after the adventure creation guide is complete. Start by checking how Codex already shares records and image attachments between apps.
+- [ ] **ENABLE, milestone C.** Revisit shared styles, reference assets and pinned file revisions when the joint media stage has been approved after evaluation of earlier milestones. Local reference cards and guide portraits follow their existing Explore plan. See the [Explore development plan](utvecklingsplan-explore.sv.md).
 - Let authors share a custom style from Comic via Codex and select it in Explore with its name, prompt and optional preview image.
 - Let Explore, Comic and Write refer to the same versioned character reference card. An author could use Emma’s photographic card in Write and pair it with a drawn style in Explore or Comic.
 - Record the selected style and reference-card versions in the project. Let the author decide when to adopt a newer version. Include the approved game images with the adventure so it plays offline.
@@ -130,6 +130,8 @@ Part of the Adventure Builder pass (see the per-view checklist). Today the conne
 - [ ] Consequences on other ways and choices: see "Choices and connections with consequences" under Explore 2.0. Build the simpler panel first, so the consequences have somewhere clear to live.
 
 ## Explore 2.0
+
+This is Explore’s independent product backlog. The [Explore development plan](utvecklingsplan-explore.sv.md) tracks the current sequence for sharing adventures and the separate Free play → Write integration.
 
 Ideas agreed for after the current plan (phases 1–6). Not designed yet: each item needs a design decision before it is built.
 

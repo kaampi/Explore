@@ -410,7 +410,7 @@ portraitSourceFromCharacter(character: CharacterTemplate, campaign?: CampaignTem
 4. Avsnittet Referenskort på karaktärens sida, och raden Utseende i Storyboard.
 5. Spelporträttet för varje utseende, med test 4.
 6. Sol kopplar in funktionen och valet av utseende i guiden.
-7. Hämtning från Codex och granskning av nya revisioner, med test 10.
+7. **ENABLE, milstolpe C.** Hämtning från Codex och granskning av nya revisioner med test 10 tas upp när den gemensamma resursgrunden och etappen har godkänts enligt [Explores utvecklingsplan](utvecklingsplan-explore.sv.md). Steg 1–6 gäller lokala referenskort och kan levereras självständigt.
 
 Stanna för provkörning i webbläsaren efter steg 4 och steg 5.
 
