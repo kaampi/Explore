@@ -67,7 +67,7 @@ Stegen följer guidens frågor fram till en spelbar öppning:
 Varje fråga har samma uppbyggnad:
 
 1. **Följeslagaren** med en replik (se nedan).
-2. **Frågan som rubrik**, i en hel mening: "Vad ser och hör spelaren när hen kommer in?"
+2. **Frågan, i en hel mening:** "Vad ser och hör spelaren när hen kommer in?" Följeslagaren ställer den i sin pratbubbla. Den är fortfarande stegets rubrik (en `h2`) för skärmläsare och fokus, men det finns ingen stor rubrik utöver den.
 3. **En kort hjälptext:** "Skriv som om du berättar för spelaren. Prova gärna flera versioner."
 4. **Svarsfältet**, med appens fältstil. Fritext i berättande form visas i samma typsnitt som i spelvyn. Fältet har ingen egen synlig etikett när frågan redan säger vad det gäller. Etiketten finns för skärmläsare.
 5. **Hjälp under fältet:**
@@ -174,11 +174,13 @@ Följeslagaren kommer från Write (`src/ui/mascot.ts`, `src/ui/MascotTip.tsx`, `
 - Valet gäller hela Explore och sparas per app, som i Write. Ett gemensamt val för alla kaampi-appar via Codex kan komma senare.
 - Första gången guiden öppnas med förvalet Kaamilla, visas en introduktion en gång: "Det här är Kaamilla, din assistent. Du kan byta eller stänga av mig i Inställningar."
 
-**Repliken följer det författaren gör,** inte bara vilken fråga som visas. Varje fråga har några repliker, och guiden väljer efter läget:
+**Följeslagaren ställer stegets fråga i sin pratbubbla,** och frågan är samtidigt stegets rubrik för skärmläsare och fokus. Med "None" eller "Visa mindre hjälp" är frågan en vanlig rubrik som förut. Under frågan kan en kort replik stå.
+
+**Repliken följer det författaren gör,** inte bara vilken fråga som visas. I stegen Handling och Följd är det den handling eller följd som författaren arbetar med just nu som räknas, inte den första som har text. Varje fråga har några repliker, och guiden väljer efter läget:
 
 | Läge | Exempel i steg 4 | Pose (Kaamilla) |
 | --- | --- | --- |
-| Innan författaren har skrivit något eget | "Vad gör Emma precis innan hon märker att någon har kommit in?" | tänker |
+| Innan författaren har skrivit något eget ("fresh") | ingen extra replik: frågan räcker | tänker |
 | Författaren har skrivit, använt ett förslag eller tagit ett exempel | "Fint! Tryck Förhandsvisa öppningen och läs den som spelaren. Låter den som du vill?" | tänker |
 | Författaren har förhandsvisat och gått tillbaka | "Om du är nöjd tar Nästa steg dig vidare till vad spelaren kan göra. Du kan alltid komma tillbaka hit." | skrattar |
 | Ett förslag visas | "Vad sägs om så här?" (i förslagsbubblan) | idé |

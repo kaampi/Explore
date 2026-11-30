@@ -296,7 +296,7 @@ function GuideWorkspace({
 
   function closeOpeningPreview() {
     setOpeningPreview(false);
-    setPreviewed({ question: previewFrom, text: answerFor(latest.current, previewFrom) });
+    setPreviewed({ question: previewFrom, text: focusedAnswer(latest.current, previewFrom) });
     if (busyRef.current || conflict) return;
     // Back to the step it was opened from, and to that step's own field.
     if (question !== previewFrom || review || pane !== "guide") focusQuestion(previewFrom);
@@ -432,6 +432,21 @@ function GuideWorkspace({
   // Keep editing the same outcome while typing, even once it is nonempty.
   const [outcomeId, setOutcomeId] = useState<string>();
   const outcome = draft.choices.find(({ id }) => id === outcomeId) ?? activeChoice;
+  /**
+   * What the assistant looks at in a step. In the action and outcome steps it is the action or the
+   * outcome being worked on, not the first one that has text.
+   */
+  function focusedAnswer(d: GuideInterview, q: GuideQuestion): string {
+    if (q === "action")
+      return (d.choices.find(({ label }) => !label.trim()) ?? d.choices[0])?.label ?? "";
+    if (q === "outcome") {
+      const active =
+        d.choices.find(({ label, outcome: o }) => label.trim() && !o.trim()) ??
+        d.choices.find(({ label }) => label.trim());
+      return (d.choices.find(({ id }) => id === outcomeId) ?? active)?.outcome ?? "";
+    }
+    return answerFor(d, q);
+  }
   /** Takes the action out. Asked about first, by name, if it has an outcome or a link. */
   function removeChoice(choice: (typeof draft.choices)[number]) {
     if (
@@ -861,6 +876,8 @@ function GuideWorkspace({
               <GuideCompanion
                 draft={draft}
                 question={question}
+                answer={focusedAnswer(draft, question)}
+                action={question === "outcome" ? (outcome?.label ?? "") : undefined}
                 title={t(questionNames[question])}
                 headingRef={heading}
                 previewed={previewed}

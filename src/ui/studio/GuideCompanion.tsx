@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Ref } from "react";
-import { companionLine, answerFor, type CompanionLine } from "../../library/guideCompanion";
+import { companionLine, type CompanionLine } from "../../library/guideCompanion";
 import type { GuideInterview, GuideQuestion } from "../../library/guideInterview";
 import { useTranslate, type TranslationKey } from "../i18n/LanguageProvider";
 import { Companion } from "../mascot/Companion";
@@ -39,6 +39,8 @@ export function companionText(t: T, line: CompanionLine): string {
 export function GuideCompanion({
   draft,
   question,
+  answer,
+  action,
   title,
   headingRef,
   previewed,
@@ -46,6 +48,10 @@ export function GuideCompanion({
 }: {
   draft: GuideInterview;
   question: GuideQuestion;
+  /** The text being worked on: for the action and outcome steps, that action's or outcome's. */
+  answer: string;
+  /** The action the outcome step is about. */
+  action?: string | undefined;
   /** The question of the step, in a whole sentence. The assistant asks it; it is also the heading. */
   title: string;
   headingRef: Ref<HTMLHeadingElement>;
@@ -55,7 +61,6 @@ export function GuideCompanion({
 }) {
   const t = useTranslate() as T;
   const { lessHelp, showIntro } = useMascot();
-  const answer = answerFor(draft, question);
   const [quiet, setQuiet] = useState(false);
   const seen = useRef({ question, answer });
   // Toned down while the author writes: from a change in the text until a moment after the last one.
@@ -81,7 +86,9 @@ export function GuideCompanion({
   const line = companionLine({
     draft,
     question,
+    answer,
     failed,
+    ...(action !== undefined ? { action } : {}),
     ...(previewed && previewed.question === question ? { previewedAnswer: previewed.text } : {}),
   });
   const nudge = companionText(t, line);

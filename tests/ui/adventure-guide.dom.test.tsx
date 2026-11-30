@@ -675,6 +675,49 @@ const clearAssistant = () =>
   );
 
 describe("the assistant in the guide", () => {
+  it("follows the chosen action in the outcome step, not the first one with text", async () => {
+    clearAssistant();
+    localStorage.setItem("explore.mascot-intro-seen", "1");
+    const repo = new IndexedDBRepository(new IDBFactory(), "guide-companion-outcome");
+    const interview = newGuideInterview("sv");
+    const choice = (label: string, outcome: string) => ({ ...newGuideChoice(), label, outcome });
+    await repo.saveGuideInterview(
+      {
+        ...interview,
+        premise: "Halsbandet",
+        role: { name: "Sam", note: "" },
+        opening: { ...interview.opening, arrival: "Emma ser på dig.", place: { name: "Baren" } },
+        choices: [choice("Ge", "Emma tar emot."), choice("Fråga", "")],
+        subject: "opening",
+        question: "outcome",
+      },
+      undefined,
+    );
+    const view = mountGuide(repo);
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+    try {
+      await view.open();
+      // The first action has its outcome; the one worked on is the second, which has none.
+      expect(companion(view.host).state).toBe("fresh");
+      await view.click("Ge");
+      expect(companion(view.host).state).toBe("written-preview");
+      await view.click("Fråga");
+      expect(companion(view.host).state).toBe("fresh");
+      // Written, previewed and back: it can go on, for this action.
+      await view.fill("Följd", "Emma tvekar.", ".guide-question");
+      expect(companion(view.host).state).toBe("written-preview");
+      await view.click("Förhandsvisa öppningen");
+      await view.click("Tillbaka och skriv");
+      expect(companion(view.host).state).toBe("previewed");
+      // The other action has not been previewed.
+      await view.click("Ge");
+      expect(companion(view.host).state).toBe("written-preview");
+    } finally {
+      await view.cleanup();
+      clearAssistant();
+    }
+  });
+
   it("changes line in step 4: write, preview, come back, change", async () => {
     clearAssistant();
     localStorage.setItem("explore.mascot-intro-seen", "1");
