@@ -40,6 +40,7 @@ import {
 import { GuideAssistant } from "./GuideAssistant";
 import { GuideArrivalSuggestion } from "./GuideArrivalSuggestion";
 import { GuideImagePlan } from "./GuideImagePlan";
+import { GuideNextScene } from "./GuideNextScene";
 import { Button } from "../components/Button";
 import {
   GuideOpeningDialog,
@@ -727,6 +728,9 @@ function GuideWorkspace({
                 {t(suggestion)}
               </button>
             ))}
+          {outcome && (
+            <GuideNextScene draft={draft} choice={outcome} library={library} edit={edit} />
+          )}
         </>
       ),
       world: (
