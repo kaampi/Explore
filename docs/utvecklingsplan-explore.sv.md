@@ -126,6 +126,8 @@ En klient som inte kan bevara en okänd restriktion ska inte utföra en operatio
 
 Tillåten lokal läsning och redigering ska inte automatiskt blockeras enbart för att AI-policy saknas.
 
+**Explores ställning** (beslutat av produktägaren 30 november): Regeln om saknad policy gäller material som tas emot via de nya kontrakten, med början i milstolpe A. Material som Explore redan har hämtat från Write via v1 (karaktärer, platser, föremål, grupper och scenutkast) behåller dagens beteende med lokal AI. Det skickas aldrig automatiskt till extern AI. Spoilerfrågan för importerad lore hanteras separat i Explores egen rättning.
+
 #### 4. Milstolpe A
 
 Creative Exchange ska kunna genomföras helt utan generativ AI.
