@@ -627,12 +627,9 @@ function GuideWorkspace({
             multiline
             change={(arrival) => edit({ opening: { ...draft.opening, arrival } })}
           />
-          <GuideArrivalSuggestion
-            key={draft.revision}
-            draft={draft}
-            edit={edit}
-            fieldId={arrivalId}
-          />
+          {/* Keyed on the draft, not its revision: every letter typed raises the revision, and a
+              suggestion that is waiting (or the author's copy of it) must survive that. */}
+          <GuideArrivalSuggestion key={draft.id} draft={draft} edit={edit} fieldId={arrivalId} />
           {arrivalSuggestion && (
             <button
               type="button"

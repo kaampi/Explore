@@ -235,3 +235,108 @@ it("previews Emma's full opening and keeps only the chosen wording after closing
   expect(saved?.secrets).toBe(draft.secrets);
   await repo.close();
 });
+
+/** A model that answers when the test says so: the answer is held until `release` is called. */
+function slowModel(answer: string) {
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const chat = vi.fn(async () => {
+    await held;
+    return new Response(
+      JSON.stringify({ message: { content: answer }, done: false }) +
+        "\n" +
+        JSON.stringify({ done: true, done_reason: "stop" }) +
+        "\n",
+      { headers: { "content-type": "application/x-ndjson" } },
+    );
+  });
+  const original = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+      const address = String(url);
+      if (address.endsWith("/api/tags")) return Response.json({ models: [{ name: "chat-a" }] });
+      if (address.endsWith("/api/show")) return Response.json({ capabilities: ["completion"] });
+      if (address.endsWith("/api/chat")) return chat();
+      return original(url as never, init);
+    }),
+  );
+  return { release, chat };
+}
+async function toArrival() {
+  await openGuide();
+  await type(answerField(), "A rainy night at the inn.");
+  await click(
+    Array.from(container.querySelectorAll(".guide-question button")).find(
+      (b) => b.textContent === "Next",
+    )!,
+  );
+  await click(
+    Array.from(container.querySelectorAll(".guide-question button")).find(
+      (b) => b.textContent === "Make the opening playable",
+    )!,
+  );
+  for (const value of ["Emma", "The Aurora Inn"]) {
+    await type(container.querySelector<HTMLInputElement>(".guide-question input")!, value);
+    await click(
+      Array.from(container.querySelectorAll(".guide-question button")).find(
+        (b) => b.textContent === "Next",
+      )!,
+    );
+  }
+  await waitFor(() => !!container.querySelector(".guide-question textarea"), "arrival step");
+}
+const suggestButton = () =>
+  Array.from(container.querySelectorAll("button")).find((b) =>
+    /Suggest an opening|Develop with AI/.test(b.textContent ?? ""),
+  )!;
+
+it("a suggestion that is waiting survives that the author keeps writing, and can then be used", async () => {
+  const model = slowModel("Rain taps the glass. Emma looks up from the bar.");
+  // The connection is looked up again with the new fetch.
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await act(async () => root.render(<App />));
+  await waitFor(() => !!container.querySelector(".sb-home"), "home");
+  await toArrival();
+  await waitFor(() => !!suggestButton(), "the suggestion button");
+  await click(suggestButton());
+  await waitFor(() => model.chat.mock.calls.length === 1, "the model is asked");
+  expect(container.querySelector('[role="dialog"]')?.textContent).toContain(
+    "Thinking of something",
+  );
+  // The author goes on writing while the model works: each letter raises the draft's revision.
+  await type(answerField(), "Rain on the roof.");
+  await type(answerField(), "Rain on the roof. Emma polishes a glass.");
+  await act(async () => model.release());
+  await waitFor(
+    () => !!container.querySelector('[role="dialog"] blockquote'),
+    "the suggestion appears after the writing",
+  );
+  expect(container.querySelector('[role="dialog"] blockquote')!.textContent).toBe(
+    "Rain taps the glass. Emma looks up from the bar.",
+  );
+  // It was asked for once, and what the author wrote since is not lost until they choose.
+  expect(model.chat).toHaveBeenCalledTimes(1);
+  expect(answerField().value).toBe("Rain on the roof. Emma polishes a glass.");
+  // The author's own edited copy also survives more writing; Use then replaces the text.
+  await click(
+    Array.from(container.querySelectorAll('[role="dialog"] button')).find(
+      (b) => b.textContent === "Edit the suggestion",
+    )!,
+  );
+  const copy = container.querySelector<HTMLTextAreaElement>("textarea.text-suggestion__copy")!;
+  await type(copy, "Rain taps the glass, my way.");
+  await type(answerField(), "Rain on the roof. Emma polishes a glass. A bell rings.");
+  expect(
+    container.querySelector<HTMLTextAreaElement>("textarea.text-suggestion__copy")!.value,
+  ).toBe("Rain taps the glass, my way.");
+  await click(
+    Array.from(container.querySelectorAll('[role="dialog"] button')).find(
+      (b) => b.textContent === "Use the suggestion",
+    )!,
+  );
+  expect(answerField().value).toBe("Rain taps the glass, my way.");
+});
