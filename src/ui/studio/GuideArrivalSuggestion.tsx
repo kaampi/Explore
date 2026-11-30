@@ -1,7 +1,10 @@
 import { useEffect, useRef } from "react";
 import { OllamaProvider } from "@llm/providers/OllamaProvider";
 import { OpenAICompatibleProvider } from "@llm/providers/OpenAICompatibleProvider";
-import { arrivalChange, arrivalSuggestionInput } from "../../library/examples/guideArrivalSuggestion";
+import {
+  arrivalChange,
+  arrivalSuggestionInput,
+} from "../../library/examples/guideArrivalSuggestion";
 import type { GuideInterview } from "../../library/guideInterview";
 import { callProvider, type Provider } from "../../session/encounterAI";
 import { SuggestButton, TextSuggestion, useTextSuggestion } from "../components/TextSuggestion";
@@ -16,7 +19,10 @@ export function GuideArrivalSuggestion(props: Props) {
   const connection = useOptionalConnection();
   if (!connection || connection.discovery.state === "unavailable") return null;
   const { backend, baseUrl, discovery, preferredModel } = connection;
-  const model = installedModelName(initialModel(preferredModel, discovery.models), discovery.models);
+  const model = installedModelName(
+    initialModel(preferredModel, discovery.models),
+    discovery.models,
+  );
   if (!model) return null;
 
   const provider =

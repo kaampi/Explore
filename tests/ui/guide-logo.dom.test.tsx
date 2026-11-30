@@ -189,7 +189,8 @@ it("previews Emma's full opening and keeps only the chosen wording after closing
   };
   const openingPreview = () =>
     container.querySelector("dialog[open] .guide-opening-text")?.textContent;
-  const suggestionCopy = () => container.querySelector<HTMLTextAreaElement>(".text-suggestion__copy")!;
+  const suggestionCopy = () =>
+    container.querySelector<HTMLTextAreaElement>(".text-suggestion__copy")!;
   const ask = async () => {
     await click(button("✦ Develop with AI"));
     await waitFor(
