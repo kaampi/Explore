@@ -704,6 +704,11 @@ export const SessionSchema = z.object({
   outgoingHandoff: z.string().optional(),
   /** Library campaign this play came from. Missing = a one-off scene. */
   campaignId: z.string().min(1).optional(),
+  /**
+   * The adventure's rating, for a scene played as a conversation. "mature": the author allows adult
+   * content. Missing, in a play that came from an adventure: "general", so the model is told not to write it.
+   */
+  contentRating: z.enum(["general", "mature"]).optional(),
   adventure: AdventureRunSchema.optional(),
   /**
    * The look the author gave this game: the adventure's theme, else the world's. Kept when the game
