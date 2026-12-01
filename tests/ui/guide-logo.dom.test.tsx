@@ -56,7 +56,10 @@ async function openGuide() {
   );
   expect(item, "the menu entry that opens the guide").toBeTruthy();
   await click(item!);
-  await waitFor(() => guideOpen() && !!answerField(), "guide open");
+  // A new draft starts with "About the game": it is passed with Continue.
+  await waitFor(() => guideOpen() && (!!answerField() || !!byLabel("Continue")), "guide open");
+  if (!answerField()) await click(byLabel("Continue")!);
+  await waitFor(() => guideOpen() && !!answerField(), "the first question");
 }
 
 beforeEach(async () => {

@@ -193,9 +193,16 @@ export function buildGuideAdventure(
   );
   const plannedPlaces = new Map(resolved.map((entry) => [entry.site.id, entry]));
   const startSceneId = sceneId(plan.startSceneId);
+  const setup = draft.answers.setup;
   const campaign = newCampaignTemplate({
     id: `${id}:adventure`,
     name: plan.title,
+    ...(setup?.rulesetId ? { rulesetId: setup.rulesetId } : {}),
+    ...(setup?.voiceId ? { voiceId: setup.voiceId } : {}),
+    ...(setup?.genre ? { genre: setup.genre } : {}),
+    ...(setup?.language ? { language: setup.language } : {}),
+    ...(setup?.contentRating ? { contentRating: setup.contentRating } : {}),
+    ...(setup?.imageStyle ? { imageStyle: setup.imageStyle } : {}),
     playerIntro: plan.playerIntro,
     player: {
       ...emptyCampaignPlayer(),

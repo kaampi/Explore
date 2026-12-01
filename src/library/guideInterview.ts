@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { AdventureGuideDraftSchema, type GuidePlanInput } from "./adventureGuidePlan";
+import {
+  AdventureGuideDraftSchema,
+  type AdventureGuideDraft,
+  type GuidePlanInput,
+} from "./adventureGuidePlan";
 import { AdventureImageStyleSchema, ContentRatingSchema } from "./LibrarySchema";
 
 const subjects = ["opening", "direction", "world", "future"] as const;
@@ -54,6 +58,11 @@ export const GuideInterviewSchema = z.object({
   appliedCampaignId: z.string().optional(),
   /** The answers of "About the game", kept so they follow the draft when the guide is closed and opened. */
   genre: z.string().trim().max(60).optional(),
+  /** The rule-set and the narrator voice of "About the game". Missing: none chosen. */
+  rulesetId: z.string().optional(),
+  voiceId: z.string().optional(),
+  /** True for a draft that has not yet been through "About the game". Missing: it has, or never needs to. */
+  setupPending: z.boolean().optional(),
   contentRating: ContentRatingSchema.optional(),
   imageStyle: AdventureImageStyleSchema.optional(),
 });
@@ -163,6 +172,19 @@ const planDefaults = {
     continue: "Fortsett til",
   },
 };
+
+/** The answers of "About the game" that are written onto the adventure. Nothing if the screen was never shown. */
+function setupOf(draft: GuideInterview): AdventureGuideDraft["answers"]["setup"] {
+  if (draft.setupPending === undefined) return undefined;
+  return {
+    language: draft.language,
+    ...(draft.rulesetId ? { rulesetId: draft.rulesetId } : {}),
+    ...(draft.voiceId ? { voiceId: draft.voiceId } : {}),
+    ...(draft.genre ? { genre: draft.genre } : {}),
+    ...(draft.contentRating ? { contentRating: draft.contentRating } : {}),
+    ...(draft.imageStyle ? { imageStyle: draft.imageStyle } : {}),
+  };
+}
 
 /** Compile the edited interview into the same validated input used by the G1 examples. */
 export function guideApprovalDraft(draft: GuideInterview) {
@@ -324,7 +346,11 @@ export function guideApprovalDraft(draft: GuideInterview) {
   const parsed = AdventureGuideDraftSchema.safeParse({
     id: `${draft.id}:${draft.revision}`,
     revision: draft.revision,
-    answers: { premise: draft.premise, authorNote: draft.secrets },
+    answers: {
+      premise: draft.premise,
+      authorNote: draft.secrets,
+      ...(setupOf(draft) ? { setup: setupOf(draft) } : {}),
+    },
     plan,
     map: !realmId
       ? { kind: "new" }
