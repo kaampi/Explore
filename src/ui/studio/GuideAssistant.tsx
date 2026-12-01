@@ -492,11 +492,13 @@ export function GuideSceneAssistant({
   field,
   value,
   change,
+  rating,
 }: {
   scene: string;
   field: string;
   value: string;
   change: (value: string) => void;
+  rating?: "general" | "mature" | undefined;
 }) {
   const t = useTranslate();
   const language = useLanguageControls()?.language ?? "en";
@@ -557,6 +559,7 @@ export function GuideSceneAssistant({
                     { scene, field, currentText: value, message: message.trim() },
                     language,
                     signal,
+                    rating,
                   ),
                 (result) => setSuggestion(result.suggestion),
               );

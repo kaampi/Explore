@@ -6,6 +6,8 @@
  * used without the author choosing it.
  */
 
+import { contentRuleFor, type AdultContentRating } from "./contentRating";
+
 export type SuggestionLanguage = "sv" | "en" | "nb";
 
 export type SuggestionInput = {
@@ -37,6 +39,8 @@ export type SuggestionInput = {
   /** Earlier suggestions this time, so that the next one is different. */
   previous?: string[];
   language: SuggestionLanguage;
+  /** Missing counts as "general": the model is told not to write adult content. */
+  contentRating?: AdultContentRating;
 };
 
 export type SuggestionMessages = { system: string; user: string };
@@ -73,6 +77,7 @@ export function suggestionMessages(input: SuggestionInput): SuggestionMessages {
     "- Name only the people, things and places that are listed as existing in the scene.",
     "- Nothing that lies ahead in the story may happen yet. Show a person's state, not the choice the player has not made.",
     "- Use only what is listed here. Do not invent facts about who anyone really is or what they hide.",
+    ...(contentRuleFor(input.contentRating) ? [`- ${contentRuleFor(input.contentRating)}`] : []),
     ...(sharesSecrets(input)
       ? [
           "- The author's secrets are for the author only. Never state them, hint at them or name them in the text.",

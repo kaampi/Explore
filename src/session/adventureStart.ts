@@ -14,6 +14,7 @@ import type {
   RulesetTemplate,
   VoiceTemplate,
 } from "../library/LibrarySchema";
+import { contentRatingOf } from "../library/LibrarySchema";
 import { adventureMapPlaces, bindSceneMapPlace, mapPlaceForScene } from "../library/adventureMap";
 import { syncAdventureItemText } from "../library/adventureItemText";
 import { AdventureRunSchema, type AdventureNarration, type Persona } from "../game/AdventureSchema";
@@ -93,6 +94,7 @@ function narrationFor(campaign: CampaignTemplate, voices: VoiceTemplate[]): Adve
     ...(voice ? { voice: clip(voice, 2000) } : {}),
     ...(background ? { background } : {}),
     freeReplies: true,
+    contentRating: contentRatingOf(campaign),
   };
 }
 

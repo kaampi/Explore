@@ -73,6 +73,8 @@ describe("adventure cast and narration", () => {
       voice: "Tell it plainly.",
       background: "A quiet village before a storm.",
       freeReplies: true,
+      // An adventure without a rating is "general".
+      contentRating: "general",
     });
   });
 

@@ -1,3 +1,4 @@
+import { contentRuleFor } from "../library/contentRating";
 import { visibleActors } from "../game/itemVisibility";
 import type { ChatMessage } from "../llm/types";
 import type { Session } from "../state/StateSchema";
@@ -241,6 +242,8 @@ function trustedBlock(session: Session, game: EncounterGame, trim: Trim, persona
     "TRUSTED",
     narration?.voice && `Narrator voice: ${narration.voice.slice(0, trim.story)}`,
     narration?.background && `Background: ${narration.background.slice(0, trim.story)}`,
+    // Missing counts as "general", so a game started before the setting existed is covered too.
+    contentRuleFor(narration?.contentRating),
     `Scene: ${d.title}`,
     ...timeLines(session),
     ...noteLines(session, trim.notes),

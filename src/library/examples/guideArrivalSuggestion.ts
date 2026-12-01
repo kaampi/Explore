@@ -43,6 +43,7 @@ export function arrivalSuggestionInput(
       draft.role.name.trim() ? `The player is ${draft.role.name.trim()}` : "",
     ].filter((line) => line.trim() !== ""),
     language: draft.language,
+    ...(draft.contentRating ? { contentRating: draft.contentRating } : {}),
   };
 }
 
