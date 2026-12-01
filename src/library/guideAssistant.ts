@@ -1,3 +1,4 @@
+import { contentRuleFor, type AdultContentRating } from "./contentRating";
 import { z } from "zod";
 import { callProvider, type Provider, type ProviderFailure } from "../session/encounterAI";
 import {
@@ -165,12 +166,13 @@ async function ask<T>(
   input: object,
   schema: z.ZodType<T>,
   signal: AbortSignal,
+  rating: AdultContentRating,
 ): Promise<GuideRequestResult<T>> {
   const response = await callProvider(
     provider,
     {
       messages: [
-        { role: "system", content: system },
+        { role: "system", content: [system, contentRuleFor(rating)].filter(Boolean).join("\n") },
         { role: "user", content: JSON.stringify(input) },
       ],
       temperature: 0.4,
@@ -244,6 +246,7 @@ An omitted or null suggestion is fine. Never claim to save, edit or approve anyt
         answer.change && suggestion ? { reply, suggestion } : { reply },
       ),
     signal,
+    draft.contentRating,
   );
 }
 
@@ -268,6 +271,7 @@ Only extract an outcome when its action is explicit in the synopsis and can be e
         (suggestions.outcome === undefined || suggestions.action !== undefined),
     ),
     signal,
+    draft.contentRating,
   );
 }
 
@@ -276,6 +280,8 @@ export function suggestGuideSceneText(
   input: { scene: string; field: string; currentText: string; message: string },
   language: GuideInterview["language"],
   signal: AbortSignal,
+  /** The adventure's rating. Missing counts as "general". */
+  rating?: AdultContentRating,
 ) {
   return ask(
     provider,
@@ -286,5 +292,6 @@ Return only a JSON object with a "suggestion" string of up to 800 characters. Ne
     { ...input, currentText: input.currentText.slice(0, 1600) },
     z.object({ suggestion: z.string().trim().min(1).max(800) }).strict(),
     signal,
+    rating,
   );
 }

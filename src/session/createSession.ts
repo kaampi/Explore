@@ -81,6 +81,8 @@ export interface SceneSetup {
   campaignIntro?: string;
   /** Library campaign this play came from. Missing = a one-off scene. */
   campaignId?: string;
+  /** The adventure's rating. Kept on the session so the conversation can be told what is allowed. */
+  contentRating?: "general" | "mature";
   /** Authored scene that was Started. */
   sceneId?: string;
   /** Carried forward from the campaign's own `storyFlags`, set by earlier Starts. */
@@ -496,6 +498,7 @@ export function createSessionFromSetup(setup: SceneSetup, sessionId: string): Se
       : {}),
     ...(setup.campaignIntro?.trim() ? { campaignIntro: setup.campaignIntro.trim() } : {}),
     ...(setup.campaignId?.trim() ? { campaignId: setup.campaignId.trim() } : {}),
+    ...(setup.contentRating ? { contentRating: setup.contentRating } : {}),
     ...(setup.sceneId?.trim() ? { sceneId: setup.sceneId.trim() } : {}),
     ...(setup.storyFlags && setup.storyFlags.length > 0 ? { storyFlags: setup.storyFlags } : {}),
     ...(setup.handoff?.trim() ? { handoff: setup.handoff.trim() } : {}),

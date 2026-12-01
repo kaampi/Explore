@@ -64,6 +64,18 @@ export function GuideSceneEditor({
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   const [applied, setApplied] = useState(false);
+  // The adventure's rating: the assistant is told not to write adult content unless it allows it.
+  const [rating, setRating] = useState<"general" | "mature">();
+  useEffect(() => {
+    let active = true;
+    void repo.loadCampaign(campaignId).then(
+      (campaign) => active && setRating(campaign.contentRating),
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, [repo, campaignId]);
 
   useEffect(() => {
     let active = true;
@@ -309,6 +321,7 @@ export function GuideSceneEditor({
                                 field={fieldLabel(field)}
                                 value={changes[field.id]!}
                                 change={(value) => change(field.id, value)}
+                                rating={rating}
                               />
                             )}
                           <button type="button" onClick={() => change(field.id)}>

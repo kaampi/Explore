@@ -3,6 +3,7 @@ import { startPlayableCampaign } from "./adventureStart";
 import { mapContext } from "@library/worldMap";
 import {
   campaignPlayerIsFilled,
+  contentRatingOf,
   whatNowSetsFromScene,
   type CampaignScene,
   type CampaignTemplate,
@@ -214,6 +215,7 @@ export function setupFromCampaignScene(args: {
       ...(startPrompt ? { storyTitle: campaign.name, storyPremise: startPrompt } : {}),
       ...(playerIntro ? { campaignIntro: playerIntro } : {}),
       campaignId: campaign.id,
+      contentRating: contentRatingOf(campaign),
       sceneId: scene.id,
       ...(campaign.storyFlags.length > 0 ? { storyFlags: campaign.storyFlags } : {}),
       ...(args.handoff?.trim() ? { handoff: args.handoff.trim() } : {}),

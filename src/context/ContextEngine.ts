@@ -1,3 +1,4 @@
+import { contentRuleFor } from "../library/contentRating";
 import { bodyPlanSummary, factionSummary } from "./bodyPlan";
 import { describePhysicalState } from "../state/physicalContinuity";
 import { formatGameTime, gameTimeOfDay } from "@state/gameClock";
@@ -421,6 +422,16 @@ function buildConversationBlocks(turns: ConversationTurn[]): ContextBlock[] {
 export function assembleContext(session: Session, options: AssembleOptions = {}): AssembledContext {
   const preamble = buildInstructionHierarchyPreamble();
   const voiceBlock = buildVoiceBlock(session);
+  const contentRule = session.campaignId ? contentRuleFor(session.contentRating) : undefined;
+  const contentBlock: ContextBlock | null = contentRule
+    ? {
+        id: "content-rating",
+        source: "system_rule",
+        priority: 1,
+        required: true,
+        content: contentRule,
+      }
+    : null;
   const storyBlock = buildStoryBlock(session);
   const stateSummaryBlock = buildStateSummaryBlock(session);
   const { turns, skipped } = parseConversationTurns(session, options.maxConversationTurns);
@@ -457,6 +468,8 @@ export function assembleContext(session: Session, options: AssembleOptions = {})
         ]
       : []),
     ...closenessBlocks,
+    // A scene of an adventure played as a conversation: the author's rating decides what the model is told.
+    ...(contentBlock ? [contentBlock] : []),
     ...(voiceBlock ? [voiceBlock] : []),
     ...(storyBlock ? [storyBlock] : []),
     stateSummaryBlock,

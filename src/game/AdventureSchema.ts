@@ -47,6 +47,8 @@ export const AdventureNarrationSchema = z.object({
   background: z.string().max(4000).optional(),
   /** False turns off free replies from people in this adventure. */
   freeReplies: z.boolean().default(true),
+  /** "mature": the author allows adult content. Missing or "general": the model is told not to write it. */
+  contentRating: z.enum(["general", "mature"]).optional(),
 });
 export type AdventureNarration = z.infer<typeof AdventureNarrationSchema>;
 export const AdventureRunSchema = z.preprocess(
