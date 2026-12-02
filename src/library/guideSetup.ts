@@ -65,24 +65,38 @@ export function suggestedVoiceId(
   return bundled !== undefined && voiceIds.includes(bundled) ? bundled : undefined;
 }
 
+/** Where a suggestion comes from: what the author chose last time for the rule-set, or Explore's own. */
+export type SuggestionSource = "remembered" | "bundled";
+
 /**
- * The style to suggest, as an id in the style library. The one chosen last time for this rule-set, else
- * Explore's suggestion for the rule-sets that come with it, else nothing. `styleIds` is the library as
- * it is installed: a style that is not in it is not suggested.
+ * The style to suggest, as an id in the style library, and why. The one chosen last time for this
+ * rule-set (`""` is "No particular style", also a choice), else Explore's suggestion for the rule-sets
+ * that come with it, else nothing. `styleIds` is the library as it is installed: a style that is not in
+ * it is not suggested.
  */
+export function styleSuggestion(
+  rulesetId: string | undefined,
+  memory: SetupMemory,
+  styleIds: readonly string[],
+): { id: string | undefined; source: SuggestionSource | undefined } {
+  if (rulesetId === undefined) return { id: undefined, source: undefined };
+  const remembered = own(memory.style, rulesetId);
+  if (remembered !== undefined) {
+    if (remembered === "") return { id: undefined, source: "remembered" };
+    if (styleIds.includes(remembered)) return { id: remembered, source: "remembered" };
+  }
+  const bundled = own(BUNDLED_STYLE, rulesetId);
+  return bundled !== undefined && styleIds.includes(bundled)
+    ? { id: bundled, source: "bundled" }
+    : { id: undefined, source: undefined };
+}
+
 export function suggestedStyleId(
   rulesetId: string | undefined,
   memory: SetupMemory,
   styleIds: readonly string[],
 ): string | undefined {
-  if (rulesetId === undefined) return undefined;
-  const remembered = own(memory.style, rulesetId);
-  if (remembered !== undefined) {
-    if (remembered === "") return undefined;
-    if (styleIds.includes(remembered)) return remembered;
-  }
-  const bundled = own(BUNDLED_STYLE, rulesetId);
-  return bundled !== undefined && styleIds.includes(bundled) ? bundled : undefined;
+  return styleSuggestion(rulesetId, memory, styleIds).id;
 }
 
 /** The rule-set to start from: the one chosen last, if it is still in the list, else the first. */
