@@ -351,7 +351,7 @@ portraitSourceFromCharacter(character: CharacterTemplate, campaign?: CampaignTem
 | `characterImagePrompt` | Claude, granskas av båda |
 | Hämtning från Codex och granskning av nya revisioner | Claude |
 | Guiden använder `characterImagePrompt`, visar och sparar valt utseende, och sparar spelarrollens `characterId` | Claude (Sonnet), eftersom Claude-spåret äger guiden |
-| B2 sparar porträttet på kortet, som uppföljning till #77 (se Beslut om B2) | ChatGPT (Sol) |
+| B2 sparar porträttet på kortet, som uppföljning till #77 (se Beslut om B2) | Claude (Sonnet) |
 
 ## Krav på tester
 
@@ -406,7 +406,7 @@ portraitSourceFromCharacter(character: CharacterTemplate, campaign?: CampaignTem
 
 1. Formatet granskas av Astra (`references`, `characterLooks` och spelarrollens `characterId`).
 2. Fälten, versionerna, `referenceFor`, `playerReferenceFor` och reglerna för vad som följer med, med testerna 1–3 och 5–8.
-3. `characterImagePrompt` och `portraitSourceFromCharacter`, med test 9. Funktionerna granskas av Astra, eftersom Sonnet bygger på dem.
+3. `characterImagePrompt` och `portraitSourceFromCharacter`, med test 9. Funktionerna granskas av Claude Opus.
 4. Avsnittet Referenskort på karaktärens sida, och raden Utseende i Storyboard.
 5. Spelporträttet för varje utseende, med test 4.
 6. Sonnet kopplar in funktionen och valet av utseende i guiden.
