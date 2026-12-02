@@ -57,14 +57,19 @@ const library = (characters: CharacterTemplate[]) => ({
   realms: [],
 });
 
-async function prompts(images: ReturnType<typeof guideImages>, style?: typeof noir) {
-  localStorage.setItem("sandboxai:interface-language", "en");
+async function prompts(
+  images: ReturnType<typeof guideImages>,
+  style?: typeof noir,
+  language: "en" | "sv" | "nb" = "en",
+  appLanguage: "en" | "sv" | "nb" = "en",
+) {
+  localStorage.setItem("sandboxai:interface-language", appLanguage);
   const host = document.body.appendChild(document.createElement("div"));
   hosts.push(host);
   await act(async () =>
     createRoot(host).render(
       <LanguageProvider>
-        <GuideImagePlan images={images} style={style} />
+        <GuideImagePlan images={images} style={style} language={language} />
       </LanguageProvider>,
     ),
   );
@@ -162,5 +167,35 @@ describe("the guide's portrait suggestions", () => {
         library([ordinary]),
       ).some(({ kind }) => kind === "portrait"),
     ).toBe(false);
+  });
+
+  it("are written in the adventure's language, whatever the language of the app", async () => {
+    const draft = draftWith([{ name: "Emma", note: "Owns the inn." }]);
+    const images = guideImages(draft, library([]));
+    // The app is Swedish, the adventure is English: the portrait prompt and the style line are English.
+    const [english] = await prompts(images, noir, "en", "sv");
+    expect(english).toContain("Emma: portrait in vertical 4:5");
+    expect(english).toContain(`Style: ${noir.name}.`);
+    expect(english).not.toMatch(/porträtt|Stil:/);
+    // The other way round: an English app and a Swedish adventure.
+    const [swedish] = await prompts(images, noir, "sv", "en");
+    expect(swedish).toContain("Emma: stående porträtt i 4:5");
+    expect(swedish).toContain(`Stil: ${noir.name}.`);
+    expect(swedish).not.toContain("Style:");
+    // The scene prompts follow the adventure too.
+    const scene = guideImages(
+      {
+        ...newGuideInterview("en"),
+        opening: {
+          ...newGuideInterview("en").opening,
+          place: { name: "The inn" },
+          arrival: "Rain.",
+        },
+      },
+      library([]),
+    );
+    const [openingPrompt] = await prompts(scene, noir, "en", "sv");
+    expect(openingPrompt).toContain("Style:");
+    expect(openingPrompt).not.toContain("Stil:");
   });
 });
