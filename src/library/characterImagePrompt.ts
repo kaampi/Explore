@@ -110,7 +110,7 @@ const words = {
 
 /** A subject that asks for what the person wears. Then the card's clothes come along. */
 const ASKS_FOR_CLOTHES =
-  /\b(clothes|clothing|outfit|wearing|wears|dressed|costume|uniform|attire)\b|kläder|klädd|klär|dräkt|uniform|klær|kledd|antrekk/i;
+  /\b(clothes|clothing|outfit|wearing|wears|dressed|costume|uniform|attire)\b|(?<!\p{L})(kläder|klädd|klär|dräkt|uniform|klær|kledd|antrekk)(?!\p{L})/iu;
 /** A fact on the card that is about clothes, whatever the author called it. */
 const CLOTHES_LABEL = /cloth|outfit|dress|wear|costume|uniform|attire|kläd|dräkt|klær|antrekk/i;
 

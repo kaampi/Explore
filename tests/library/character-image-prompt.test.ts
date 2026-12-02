@@ -150,6 +150,24 @@ describe("characterImagePrompt with a card", () => {
     expect(dressed).toContain("clothing: forest green");
   });
 
+  it("counts a Swedish or Norwegian clothes word only as a whole word", () => {
+    const asks = (subject: string) =>
+      characterImagePrompt({
+        person,
+        subject,
+        language: "sv",
+        referenceImages: false,
+      }).text.includes("long green coat");
+    expect(asks("helfigur, i sina vanliga kläder")).toBe(true);
+    expect(asks("hon klär sig för kvällen")).toBe(true);
+    expect(asks("helfigur i uniform")).toBe(true);
+    expect(asks("i sin vanlige antrekk")).toBe(true);
+    // "förklär" (an apron) and "klärt" are not clothes words.
+    expect(asks("hon förklär sig som tjänare")).toBe(false);
+    expect(asks("ett klärt ljus över ansiktet")).toBe(false);
+    expect(asks("porträtt, lugnt uttryck")).toBe(false);
+  });
+
   it("says which card and version it is built on", () => {
     expect(ask(person).reference).toEqual({ cardId: "fantasy", version: 1 });
     const chosen = portraitSourceFromCharacter(

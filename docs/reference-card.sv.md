@@ -300,7 +300,7 @@ En ren funktion i `src/library/characterImagePrompt.ts`:
 characterImagePrompt({
   person: PortraitSource,
   subject: string,                  // "porträtt, huvud och axlar, lugnt uttryck" eller "i hamnen i regn, bekymrad"
-  style?: { name: string; prompt: string },
+  style?: { name: string; promptText: string },
   language: "en" | "sv" | "nb",
   referenceImages: boolean,         // om bildverktyget tar emot en referensbild
 }): {
@@ -331,12 +331,12 @@ portraitSourceFromCharacter(character: CharacterTemplate, campaign?: CampaignTem
 - **Spelarrollen utan `characterId`:** guiden anger namn, utseende och personlighet från `campaign.player`. Inget kort.
 - `note` följer alltid med i prompten, med och utan kort. Ingenting som B1 skickar med i dag försvinner.
 
-- **Med ett kort** bygger prompten på kortets fakta och palett, med färgernas etiketter i ord. Kortets kläder följer inte med, om inte motivet ber om det.
+- **Med ett kort** bygger prompten på kortets fakta och palett, med färgernas etiketter i ord. Kortets kläder följer inte med, om inte motivet ber om det. Kortets fakta ersätter det fria utseendet (`appearance`). Det som är särskilt med en karaktär hör hemma på kortet, under Särskilda kännetecken eller Övrigt.
 - **Utan kort** bygger den på `approximateAge`, `appearance` och `note`, som B1 gör i dag. Ett äventyr fungerar alltså lika bra utan referenskort.
 - Stilen läggs till sist. Utan stil läggs ingen till.
 - Funktionen skickar aldrig något och sparar ingenting. Den bygger bara text.
 
-**Guiden använder samma funktion.** Sol byter guidens egen sammanfogning av porträttprompten i `GuideImagePlan.tsx` mot `characterImagePrompt` för porträtt, och anger äventyret så att rätt kort används. Förslag för platser, föremål och scener påverkas inte.
+**Guiden använder samma funktion.** Sonnet byter guidens egen sammanfogning av porträttprompten i `GuideImagePlan.tsx` mot `characterImagePrompt` för porträtt, och anger äventyret så att rätt kort används. Förslag för platser, föremål och scener påverkas inte.
 
 **Om ett porträttförslag visas beror bara på om porträttet saknas** för det utseende som äventyret använder, inte på om ett referenskort finns. En violinist med ett komplett referenskort men utan spelporträtt får fortfarande porträttförslaget i guiden. Prompten blir då bättre, eftersom den bygger på kortet.
 
@@ -350,7 +350,7 @@ portraitSourceFromCharacter(character: CharacterTemplate, campaign?: CampaignTem
 | Raden Utseende i Storyboard | Claude |
 | `characterImagePrompt` | Claude, granskas av båda |
 | Hämtning från Codex och granskning av nya revisioner | Claude |
-| Guiden använder `characterImagePrompt`, visar och sparar valt utseende, och sparar spelarrollens `characterId` | ChatGPT (Sol) |
+| Guiden använder `characterImagePrompt`, visar och sparar valt utseende, och sparar spelarrollens `characterId` | Claude (Sonnet), eftersom Claude-spåret äger guiden |
 | B2 sparar porträttet på kortet, som uppföljning till #77 (se Beslut om B2) | ChatGPT (Sol) |
 
 ## Krav på tester
@@ -406,10 +406,10 @@ portraitSourceFromCharacter(character: CharacterTemplate, campaign?: CampaignTem
 
 1. Formatet granskas av Astra (`references`, `characterLooks` och spelarrollens `characterId`).
 2. Fälten, versionerna, `referenceFor`, `playerReferenceFor` och reglerna för vad som följer med, med testerna 1–3 och 5–8.
-3. `characterImagePrompt` och `portraitSourceFromCharacter`, med test 9. Funktionerna granskas av Astra, eftersom Sol bygger på dem.
+3. `characterImagePrompt` och `portraitSourceFromCharacter`, med test 9. Funktionerna granskas av Astra, eftersom Sonnet bygger på dem.
 4. Avsnittet Referenskort på karaktärens sida, och raden Utseende i Storyboard.
 5. Spelporträttet för varje utseende, med test 4.
-6. Sol kopplar in funktionen och valet av utseende i guiden.
+6. Sonnet kopplar in funktionen och valet av utseende i guiden.
 7. **ENABLE, milstolpe C.** Hämtning från Codex och granskning av nya revisioner med test 10 tas upp när den gemensamma resursgrunden och etappen har godkänts enligt [Explores utvecklingsplan](utvecklingsplan-explore.sv.md). Steg 1–6 gäller lokala referenskort och kan levereras självständigt.
 
 Stanna för provkörning i webbläsaren efter steg 4 och steg 5.
