@@ -3,6 +3,14 @@ import { bundledRulesetCover } from "../../library/genreRulesets";
 import type { GuideInterview } from "../../library/guideInterview";
 import type { RulesetTemplate, VoiceTemplate } from "../../library/LibrarySchema";
 import { suggestedRulesetId, suggestedVoiceId, type SetupMemory } from "../../library/guideSetup";
+import {
+  copyOfImageStyle,
+  imageStyleById,
+  imageStyleExample,
+  imageStyles,
+} from "../../library/imageStyles";
+import { suggestedStyleId } from "../../library/guideSetup";
+import { GuideStylePicker, useGroupName } from "./GuideStylePicker";
 import { useTranslate } from "../i18n/LanguageProvider";
 import { Companion } from "../mascot/Companion";
 import { Button } from "../components/Button";
@@ -15,7 +23,7 @@ export type SetupMemoryStored = SetupMemory & { language?: Language | undefined 
 /** The answers of the screen, as the guide keeps them. */
 export type SetupAnswers = Pick<
   GuideInterview,
-  "rulesetId" | "voiceId" | "genre" | "language" | "contentRating"
+  "rulesetId" | "voiceId" | "genre" | "language" | "contentRating" | "imageStyle"
 >;
 
 /**
@@ -56,6 +64,15 @@ export function GuideSetup({
     reopened ? draft.voiceId : suggestedVoiceId(initialRuleset, memory, voiceIds),
   );
   const [voiceChosen, setVoiceChosen] = useState(reopened);
+  const styleIds = imageStyles().map(({ id }) => id);
+  const [style, setStyle] = useState<string | undefined>(
+    reopened
+      ? (draft.imageStyle?.origin?.styleId ?? draft.imageStyle?.id)
+      : suggestedStyleId(initialRuleset, memory, styleIds),
+  );
+  const [styleChosen, setStyleChosen] = useState(reopened);
+  const [picking, setPicking] = useState(false);
+  const groupName = useGroupName();
   const [mature, setMature] = useState(draft.contentRating === "mature");
   const [language, setLanguage] = useState<Language>(draft.language);
 
@@ -65,6 +82,7 @@ export function GuideSetup({
     setOtherChosen(value === OTHER);
     setRuleset(next);
     if (!voiceChosen) setVoice(suggestedVoiceId(next, memory, voiceIds));
+    if (!styleChosen) setStyle(suggestedStyleId(next, memory, styleIds));
   }
   function finish() {
     const genre = otherChosen ? other.trim() : "";
@@ -74,6 +92,8 @@ export function GuideSetup({
       genre: genre || undefined,
       language,
       contentRating: mature ? "mature" : "general",
+      imageStyle:
+        style && imageStyleById(style) ? copyOfImageStyle(imageStyleById(style)!) : undefined,
     };
     done(answers);
   }
@@ -180,6 +200,52 @@ export function GuideSetup({
           ))}
         </select>
       </label>
+      <fieldset className="guide-setup__group">
+        <legend>{t("gsStyle")}</legend>
+        <div className="guide-setup__style">
+          {style && imageStyleById(style) ? (
+            <>
+              <img src={imageStyleExample(style)} alt="" width={96} height={54} />
+              <span>
+                <strong>{imageStyleById(style)!.name}</strong>
+                <small className="guide-muted"> · {groupName(imageStyleById(style)!.group)}</small>
+              </span>
+            </>
+          ) : (
+            <span>{t("gsStyleNone")}</span>
+          )}
+        </div>
+        <div className="guide-buttons">
+          <button
+            type="button"
+            disabled={disabled}
+            aria-expanded={picking}
+            onClick={() => setPicking(!picking)}
+          >
+            {picking ? t("gsStyleClose") : t("gsStyleChange")}
+          </button>
+          <button
+            type="button"
+            disabled={disabled || style === undefined}
+            onClick={() => {
+              setStyle(undefined);
+              setStyleChosen(true);
+            }}
+          >
+            {t("gsStyleNone")}
+          </button>
+        </div>
+        {picking && (
+          <GuideStylePicker
+            value={style}
+            disabled={disabled}
+            onChange={(chosen) => {
+              setStyle(chosen.id);
+              setStyleChosen(true);
+            }}
+          />
+        )}
+      </fieldset>
       <Button type="button" disabled={disabled} onClick={finish}>
         {reopened ? t("gsDone") : t("gsContinue")}
       </Button>
