@@ -4,6 +4,7 @@ import {
   followsType,
   rememberSetup,
   suggestedRulesetId,
+  styleSuggestion,
   suggestedStyleId,
   suggestedVoiceId,
 } from "../../src/library/guideSetup";
@@ -90,5 +91,39 @@ describe("the rule-set and the author's own choice", () => {
   it("lets a choice made on the screen stay when the type changes", () => {
     expect(followsType(false, "old", "new")).toBe("new");
     expect(followsType(true, "mine", "new")).toBe("mine");
+  });
+});
+
+describe("why a style is suggested", () => {
+  it("says Explore's own the first time, and what was chosen last time after that, None too", () => {
+    expect(styleSuggestion("example-ruleset-noir", emptySetupMemory(), styles)).toEqual({
+      id: "noir-1",
+      source: "bundled",
+    });
+    const chosen = rememberSetup(emptySetupMemory(), {
+      rulesetId: "example-ruleset-noir",
+      voiceId: undefined,
+      styleId: "other-style",
+    });
+    expect(styleSuggestion("example-ruleset-noir", chosen, styles)).toEqual({
+      id: "other-style",
+      source: "remembered",
+    });
+    const none = rememberSetup(emptySetupMemory(), {
+      rulesetId: "example-ruleset-noir",
+      voiceId: undefined,
+      styleId: undefined,
+    });
+    expect(styleSuggestion("example-ruleset-noir", none, styles)).toEqual({
+      id: undefined,
+      source: "remembered",
+    });
+  });
+  it("has no reason when there is nothing to suggest", () => {
+    expect(styleSuggestion(undefined, emptySetupMemory(), styles).source).toBeUndefined();
+    expect(styleSuggestion("my-ruleset", emptySetupMemory(), styles).source).toBeUndefined();
+    expect(
+      styleSuggestion("example-ruleset-fantasy", emptySetupMemory(), styles).source,
+    ).toBeUndefined();
   });
 });

@@ -2156,6 +2156,50 @@ describe("About the game", () => {
       }
     });
 
+    it("says why the style is the one shown: suggested for the type, or as in the last game of it", async () => {
+      localStorage.clear();
+      const reason = (host: HTMLElement) =>
+        host.querySelector(".guide-setup__reason")?.textContent?.trim();
+      const view = mountGuide(await seeded("setup-style-reason"));
+      try {
+        await view.open(false);
+        expect(reason(view.host)).toBe("Föreslagen för Klassisk fantasy");
+        await act(async () => type(view.host, "Noir").click());
+        expect(reason(view.host)).toBe("Föreslagen för Noir");
+        // Once the author chooses, it is no longer a suggestion.
+        await view.click("Ingen särskild", ".guide-setup__group:last-of-type");
+        expect(reason(view.host)).toBe("");
+        // The line keeps its place: it is there, empty, and the button below does not move.
+        expect(view.host.querySelector(".guide-setup__reason")).not.toBeNull();
+      } finally {
+        await view.cleanup();
+      }
+      localStorage.setItem(
+        "explore.guide-setup",
+        JSON.stringify({
+          rulesetId: "example-ruleset-noir",
+          voice: {},
+          style: { "example-ruleset-noir": "draw-scratchboard", "example-ruleset-horror": "" },
+          language: "sv",
+        }),
+      );
+      const next = mountGuide(await seeded("setup-style-reason-next"));
+      try {
+        await next.open(false, false);
+        expect(reason(next.host)).toBe("Som i ditt förra Noir-spel");
+        expect(shown(next.host)).toBe(imageStyleById("draw-scratchboard")!.name);
+        // No particular style was the last choice for Horror: that is also "as last time".
+        await act(async () => type(next.host, "Horror").click());
+        expect(reason(next.host)).toBe("Som i ditt förra Horror-spel");
+        expect(next.host.querySelector(".guide-setup__style strong")).toBeNull();
+        // Other … has no type, so no reason.
+        await act(async () => type(next.host, "Annat …").click());
+        expect(reason(next.host)).toBe("");
+      } finally {
+        await next.cleanup();
+      }
+    });
+
     it("keeps a style the author chose when the type changes, and None stays None", async () => {
       localStorage.clear();
       const repo = await seeded("setup-style-chosen");

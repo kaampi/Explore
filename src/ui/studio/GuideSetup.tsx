@@ -9,7 +9,7 @@ import {
   imageStyleExample,
   imageStyles,
 } from "../../library/imageStyles";
-import { suggestedStyleId } from "../../library/guideSetup";
+import { styleSuggestion, suggestedStyleId } from "../../library/guideSetup";
 import { GuideStylePicker, useGroupName } from "./GuideStylePicker";
 import { useTranslate } from "../i18n/LanguageProvider";
 import { Companion } from "../mascot/Companion";
@@ -73,6 +73,15 @@ export function GuideSetup({
   const [styleChosen, setStyleChosen] = useState(reopened);
   const [picking, setPicking] = useState(false);
   const groupName = useGroupName();
+  // Why this style is the one shown: only while it is still the suggestion, not once the author chose.
+  const rulesetName = rulesets.find(({ id }) => id === (otherChosen ? undefined : ruleset))?.name;
+  const { source } = styleSuggestion(otherChosen ? undefined : ruleset, memory, styleIds);
+  const reason =
+    styleChosen || !source || !rulesetName
+      ? undefined
+      : t(source === "remembered" ? "gsStyleRemembered" : "gsStyleSuggested", {
+          ruleset: rulesetName,
+        });
   const [mature, setMature] = useState(draft.contentRating === "mature");
   const [language, setLanguage] = useState<Language>(draft.language);
 
@@ -215,6 +224,8 @@ export function GuideSetup({
             <span>{t("gsStyleNone")}</span>
           )}
         </div>
+        {/* The line keeps its place when there is nothing to say, so nothing below it moves. */}
+        <p className="guide-muted guide-setup__reason">{reason ?? "\u00a0"}</p>
         <div className="guide-buttons">
           <button
             type="button"
