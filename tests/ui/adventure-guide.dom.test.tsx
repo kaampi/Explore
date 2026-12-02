@@ -5,6 +5,7 @@ import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { EventLog } from "../../src/events/EventLog";
+import { copyOfImageStyle, imageStyleById } from "../../src/library/imageStyles";
 import { exampleRulesetTemplates, exampleVoiceTemplates } from "../../src/library/exampleTemplates";
 import { newPlaceTemplate, newRealmTemplate } from "../../src/library/LibrarySchema";
 import { newAdventureGuideDraft } from "../../src/library/adventureGuidePlan";
@@ -2112,5 +2113,157 @@ describe("About the game", () => {
     } finally {
       await view.cleanup();
     }
+  });
+
+  describe("the image style", () => {
+    const styleOf = async (repo: IndexedDBRepository) =>
+      vi.waitFor(async () => {
+        const draft = await repo.loadGuideInterview();
+        expect(draft?.setupPending).toBe(false);
+        return draft!.imageStyle;
+      });
+    const type = (host: HTMLElement, name: string) =>
+      radios(host, "setup-type").find((r) => r.closest("label")?.textContent === name)!;
+    const shown = (host: HTMLElement) =>
+      host.querySelector(".guide-setup__style strong")?.textContent;
+
+    it("starts from the style that goes with the type, follows the type until one is chosen, and Continue copies it to the draft", async () => {
+      localStorage.clear();
+      const repo = await seeded("setup-style");
+      const view = mountGuide(repo);
+      try {
+        await view.open(false);
+        // The first rule-set is Classic fantasy: Explore's own style for it.
+        expect(shown(view.host)).toBe(imageStyleById("paint-gritty-dark-fantasy")!.name);
+        await act(async () => type(view.host, "Noir").click());
+        expect(shown(view.host)).toBe("High-contrast graphic ink");
+        await act(async () => type(view.host, "Horror").click());
+        expect(shown(view.host)).toBe(imageStyleById("draw-scratchboard")!.name);
+        // Other … has no style to suggest.
+        await act(async () => type(view.host, "Annat …").click());
+        expect(view.host.querySelector(".guide-setup__style strong")).toBeNull();
+        await act(async () => type(view.host, "Noir").click());
+        await view.click("Fortsätt");
+        const style = await styleOf(repo);
+        expect(style).toMatchObject({
+          id: "noir-1",
+          name: "High-contrast graphic ink",
+          origin: { app: "comic", styleId: "noir-1" },
+        });
+        expect(style?.promptText.length).toBeGreaterThan(20);
+      } finally {
+        await view.cleanup();
+      }
+    });
+
+    it("keeps a style the author chose when the type changes, and None stays None", async () => {
+      localStorage.clear();
+      const repo = await seeded("setup-style-chosen");
+      const view = mountGuide(repo);
+      try {
+        await view.open(false);
+        await view.click("Byt stil …");
+        // The groups open one at a time, and the chosen style is shown on top.
+        const groups = () =>
+          Array.from(
+            view.host.querySelectorAll<HTMLButtonElement>(".guide-styles__group h3 button"),
+          );
+        expect(groups().length).toBeGreaterThanOrEqual(6);
+        expect(groups().filter((b) => b.getAttribute("aria-expanded") === "true")).toHaveLength(1);
+        expect(view.host.querySelector(".guide-styles__selected")).not.toBeNull();
+        const photographic = groups().find((b) => b.textContent?.includes("Fotografisk"))!;
+        await act(async () => photographic.click());
+        expect(groups().filter((b) => b.getAttribute("aria-expanded") === "true")).toHaveLength(1);
+        const choice = Array.from(
+          view.host.querySelectorAll<HTMLInputElement>('input[name="setup-style"]'),
+        ).find(
+          (input) => input.closest("label")?.textContent === "Natural photographic rendering",
+        )!;
+        await act(async () => choice.click());
+        expect(shown(view.host)).toBe("Natural photographic rendering");
+        // The type changes, the chosen style stays.
+        await act(async () => type(view.host, "Noir").click());
+        expect(shown(view.host)).toBe("Natural photographic rendering");
+        // Every picture can be enlarged.
+        await act(async () =>
+          view.host
+            .querySelector<HTMLButtonElement>('button[aria-label^="Förstora exemplet"]')!
+            .click(),
+        );
+        expect(document.querySelector("dialog img.guide-styles__large")).not.toBeNull();
+      } finally {
+        await view.cleanup();
+      }
+      const none = mountGuide(await seeded("setup-style-none"));
+      try {
+        await none.open(false);
+        await none.click("Ingen särskild", ".guide-setup__group:last-of-type");
+        await act(async () => type(none.host, "Horror").click());
+        expect(none.host.querySelector(".guide-setup__style strong")).toBeNull();
+        await none.click("Fortsätt");
+        await none.until(() => expect(none.host.querySelector(".guide-columns")).not.toBeNull());
+        expect(none.host.querySelector(".guide-setup-line")?.textContent).not.toContain("Bildstil");
+      } finally {
+        await none.cleanup();
+      }
+    });
+
+    it("is one line in the header, and is remembered per type when the adventure is made, None too", async () => {
+      localStorage.clear();
+      const rememberedAfterMaking = async (
+        name: string,
+        imageStyle?: ReturnType<typeof copyOfImageStyle>,
+      ) => {
+        localStorage.clear();
+        const repo = await seeded(name);
+        const interview = newGuideInterview("sv");
+        await repo.saveGuideInterview(
+          {
+            ...interview,
+            setupPending: false,
+            rulesetId: "example-ruleset-noir",
+            contentRating: "general" as const,
+            ...(imageStyle ? { imageStyle } : {}),
+            premise: "Halsbandet",
+            role: { name: "Sam", note: "" },
+            opening: {
+              ...interview.opening,
+              arrival: "Emma ser på dig.",
+              place: { name: "Baren" },
+            },
+            choices: [{ ...newGuideChoice(), label: "Fråga", outcome: "Emma tvekar." }],
+            subject: "opening",
+            question: "outcome",
+          },
+          undefined,
+        );
+        const view = mountGuide(repo);
+        try {
+          await view.open(true, false);
+          if (imageStyle)
+            expect(view.host.querySelector(".guide-setup-line")?.textContent).toContain(
+              `Bildstil: ${imageStyle.name}`,
+            );
+          await view.click("Nästa");
+          await view.click("Granska och skapa äventyr");
+          await view.click("Godkänn och skapa");
+          await view.until(() => expect(view.host.textContent).toContain("Äventyret är sparat"));
+          const [campaign] = await repo.listCampaigns();
+          return {
+            campaign: campaign!,
+            memory: JSON.parse(localStorage.getItem("explore.guide-setup")!),
+          };
+        } finally {
+          await view.cleanup();
+        }
+      };
+      const picked = copyOfImageStyle(imageStyleById("draw-scratchboard")!);
+      const withStyle = await rememberedAfterMaking("setup-style-memory", picked);
+      expect(withStyle.campaign.imageStyle).toEqual(picked);
+      expect(withStyle.memory.style["example-ruleset-noir"]).toBe("draw-scratchboard");
+      const without = await rememberedAfterMaking("setup-style-memory-none");
+      expect(without.campaign.imageStyle).toBeUndefined();
+      expect(without.memory.style["example-ruleset-noir"]).toBe("");
+    });
   });
 });

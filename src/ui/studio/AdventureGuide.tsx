@@ -455,12 +455,11 @@ function GuideWorkspace({
       // What was chosen on "About the game" is remembered once the adventure exists, not before.
       if (draft.setupPending === false) {
         const style = draft.imageStyle?.origin?.styleId ?? draft.imageStyle?.id;
-        const kept = draft.rulesetId ? setupMemory.style[draft.rulesetId] : undefined;
         const memory = {
           ...rememberSetup(setupMemory, {
             rulesetId: draft.rulesetId,
             voiceId: draft.voiceId,
-            styleId: style ?? (kept || undefined),
+            styleId: style,
           }),
           language: draft.language,
         };
@@ -1217,5 +1216,10 @@ function setupSummary(
     rulesets.find(({ id }) => id === draft.rulesetId)?.name ?? draft.genre ?? t("gsOther");
   const language = t(({ en: "gsLangEn", sv: "gsLangSv", nb: "gsLangNb" } as const)[draft.language]);
   const voice = voices.find(({ id }) => id === draft.voiceId)?.name ?? t("gsVoiceDefault");
-  return [type, language, t("gsNarrator", { voice })].join(" · ");
+  return [
+    type,
+    language,
+    t("gsNarrator", { voice }),
+    ...(draft.imageStyle ? [t("gsStyleLine", { style: draft.imageStyle.name })] : []),
+  ].join(" · ");
 }

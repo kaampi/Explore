@@ -470,3 +470,106 @@
 .guide-setup-line {
   margin: 0 0 var(--space-3);
 }
+
+/* The style question and the style picker in "About the game". */
+.guide-setup__style {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 3.5rem;
+}
+
+.guide-setup__style img {
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+
+.guide-styles {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.guide-styles__selected {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.guide-styles__selected img {
+  inline-size: 8rem;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+
+.guide-styles__selected div {
+  display: grid;
+}
+
+.guide-styles__selected span[aria-hidden] {
+  margin-inline-start: auto;
+}
+
+.guide-styles__group h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.guide-styles__group h3 button {
+  inline-size: 100%;
+  text-align: start;
+}
+
+.guide-styles__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.guide-styles__choice {
+  position: relative;
+}
+
+.guide-styles__choice label {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.guide-styles__choice.is-selected label {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.guide-styles__choice input {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-start: var(--space-2);
+}
+
+.guide-styles__choice img {
+  inline-size: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+
+.guide-styles__zoom {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
+}
+
+.guide-styles__large {
+  max-inline-size: 100%;
+  block-size: auto;
+}
