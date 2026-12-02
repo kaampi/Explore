@@ -1,6 +1,11 @@
 import { useRef, useState } from "react";
 import type { GuideImage, GuideImageTarget } from "../../library/guideImages";
-import { useTranslate } from "../i18n/LanguageProvider";
+import {
+  characterImagePrompt,
+  styleLine,
+  type PromptStyle,
+} from "../../library/characterImagePrompt";
+import { translate, useTranslate, type InterfaceLanguage } from "../i18n/LanguageProvider";
 import { prepareGuideImage } from "./guideImageFiles";
 import type { SceneImagePair } from "./portrait";
 
@@ -32,9 +37,15 @@ export function GuideImagePlan({
   saved = false,
   onSave,
   onReload,
+  style,
+  language,
 }: {
   images: GuideImage[];
   saved?: boolean;
+  /** The adventure's image style: it ends every prompt. */
+  style?: PromptStyle | undefined;
+  /** The language of the adventure: the prompts are written in it, whatever the language of the app. */
+  language: InterfaceLanguage;
   onSave?: SaveImage;
   onReload?: () => Promise<void>;
 }) {
@@ -88,6 +99,8 @@ export function GuideImagePlan({
                 image={image}
                 saved={saved}
                 onSave={save}
+                style={style}
+                language={language}
               />
             ))}
           </>
@@ -103,18 +116,38 @@ function ImagePrompt({
   image,
   saved,
   onSave,
+  style,
+  language,
 }: {
   image: GuideImage;
   saved: boolean;
   onSave: SaveImage;
+  style?: PromptStyle | undefined;
+  language: InterfaceLanguage;
 }) {
   const t = useTranslate();
+  // The prompt is the adventure's, in its language; the rest of the card is the app's.
+  const inAdventure = (key: Parameters<typeof t>[0], values?: Record<string, string>) =>
+    translate(language, key, values);
   const [label, instruction] = imageLabels[image.kind];
-  const subject = image.subject || t("cgOpening");
-  const prompt = [
-    t(instruction, { subject }),
-    ...new Set(image.details.map((detail) => detail.trim()).filter(Boolean)),
-  ].join("\n\n");
+  const subject = image.subject || inAdventure("cgOpening");
+  const prompt =
+    image.kind === "portrait" && image.person
+      ? // A portrait is built on the card that applies, or on the appearance and the note.
+        characterImagePrompt({
+          person: image.person,
+          subject: inAdventure("cgImagePortraitSubject"),
+          style,
+          language,
+          referenceImages: false,
+        }).text
+      : [
+          inAdventure(instruction, { subject }),
+          ...new Set(image.details.map((detail) => detail.trim()).filter(Boolean)),
+          style ? styleLine(style, language) : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n");
   const input = useRef<HTMLTextAreaElement>(null);
   const [feedback, setFeedback] = useState<{ prompt: string; copied: boolean }>();
 

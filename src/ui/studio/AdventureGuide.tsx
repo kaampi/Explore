@@ -206,6 +206,7 @@ function GuideWorkspace({
   voices: VoiceTemplate[];
 }) {
   const t = useTranslate();
+  const appLanguage = useLanguageControls()?.language ?? "en";
   const [draft, setDraft] = useState(initial);
   const latest = useRef(initial);
   const savedVersion = useRef<GuideInterview | undefined>(persisted ? initial : undefined);
@@ -941,6 +942,8 @@ function GuideWorkspace({
           {savedCampaign && (
             <GuideImagePlan
               key={savedCampaign.id}
+              style={savedCampaign.imageStyle}
+              language={savedCampaign.language ?? appLanguage}
               saved
               images={savedGuideImages(savedCampaign, library)}
               onSave={(target, image) => repo.saveGuideImage(target, image)}
@@ -1196,7 +1199,12 @@ function GuideWorkspace({
               </fieldset>
             </details>
             {draft.premise.trim() && (
-              <GuideImagePlan key={draft.id} images={guideImages(draft, library)} />
+              <GuideImagePlan
+                key={draft.id}
+                images={guideImages(draft, library)}
+                style={draft.imageStyle}
+                language={draft.language}
+              />
             )}
           </aside>
         </div>
