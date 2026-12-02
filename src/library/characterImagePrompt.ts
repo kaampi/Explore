@@ -144,6 +144,12 @@ function cardLines(
   ];
 }
 
+/** The line that ends a prompt for any picture: the adventure's style, in the language of the prompt. */
+export function styleLine(style: PromptStyle, language: PromptLanguage): string {
+  const text = [clean(style.name), clean(style.promptText)].filter(Boolean).join(". ");
+  return text ? `${words[language].style}: ${text}` : "";
+}
+
 /**
  * The prompt for a picture of a person. `subject` says what the picture shows ("portrait, head and
  * shoulders, a calm expression" or "in the harbour in the rain, worried"). `referenceImages` is whether
@@ -170,14 +176,13 @@ export function characterImagePrompt(input: {
     ...(reference ? cardLines(reference, language, withClothes) : [clean(person.appearance)]),
     clean(person.note) ? `${w.note}: ${clean(person.note)}` : "",
   ];
-  const styleText = clean(reference?.styleNote)
-    ? clean(reference?.styleNote)
+  // The card's own style note goes before the style that is passed in.
+  const styleParagraph = clean(reference?.styleNote)
+    ? `${w.style}: ${clean(reference?.styleNote)}`
     : style
-      ? [clean(style.name), clean(style.promptText)].filter(Boolean).join(". ")
+      ? styleLine(style, language)
       : "";
-  const text = [lines.filter(Boolean).join("\n"), styleText ? `${w.style}: ${styleText}` : ""]
-    .filter(Boolean)
-    .join("\n\n");
+  const text = [lines.filter(Boolean).join("\n"), styleParagraph].filter(Boolean).join("\n\n");
   return {
     text,
     ...(referenceImages && reference ? { referenceImage: reference.imageDataUrl } : {}),

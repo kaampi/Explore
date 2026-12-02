@@ -100,6 +100,8 @@ const guideLabels = {
     cgImageSelected: "Texten är markerad och klar att kopiera.",
     cgImageScenePrompt:
       "Landskapsbild i 16:9 för en spelbar scen vid {subject}. Visa vad spelaren kan se i ögonhöjd. Ge plats åt speltext och håll bildytan fri från text och gränssnitt.",
+    cgImagePortraitSubject:
+      "stående porträtt i 4:5, ansiktet och hållningen tydliga mot en enkel bakgrund",
     cgImagePortraitPrompt:
       "Porträtt av {subject} i stående 4:5. Visa ansikte och hållning tydligt mot en enkel bakgrund. Utgå från de drag som finns beskrivna.",
     cgImageItemPrompt:
@@ -423,6 +425,8 @@ const guideLabels = {
     cgImageSelected: "The text is selected and ready to copy.",
     cgImageScenePrompt:
       "Landscape image in 16:9 for a playable scene at {subject}. Show what the player can see at eye level. Leave space for game text and keep the picture itself free of lettering and interface elements.",
+    cgImagePortraitSubject:
+      "portrait in vertical 4:5, the face and posture clear against a simple background",
     cgImagePortraitPrompt:
       "Portrait of {subject} in vertical 4:5. Make the face and posture clear against a simple background. Use the traits that have been described.",
     cgImageItemPrompt:
@@ -745,6 +749,8 @@ const guideLabels = {
     cgImageSelected: "Teksten er markert og klar til å kopieres.",
     cgImageScenePrompt:
       "Landskapsbilde i 16:9 for en spillbar scene ved {subject}. Vis hva spilleren kan se i øyehøyde. Gi plass til spilltekst og hold bildet fritt for skrift og grensesnittelementer.",
+    cgImagePortraitSubject:
+      "stående portrett i 4:5, ansiktet og kroppsholdningen tydelige mot en enkel bakgrunn",
     cgImagePortraitPrompt:
       "Portrett av {subject} i stående 4:5. Vis ansikt og kroppsholdning tydelig mot en enkel bakgrunn. Ta utgangspunkt i trekkene som er beskrevet.",
     cgImageItemPrompt:

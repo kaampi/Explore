@@ -1,4 +1,6 @@
 import { adventureMapPlaces, type AdventureMapPlace } from "./adventureMap";
+import { portraitSourceFromCharacter, type PortraitSource } from "./characterImagePrompt";
+import { playerReferenceFor, referenceFor } from "./characterReference";
 import type { GuideInterview, InterviewPlace, InterviewScene } from "./guideInterview";
 import type {
   CampaignTemplate,
@@ -34,6 +36,8 @@ export type GuideImage = {
   subject: string;
   details: string[];
   target?: GuideImageTarget | undefined;
+  /** For a portrait: what `characterImagePrompt` builds the prompt from, with the card that applies. */
+  person?: PortraitSource | undefined;
 };
 
 export function guideMapPlaces(world: RealmTemplate | undefined, places: PlaceTemplate[]) {
@@ -144,17 +148,26 @@ type Portrait = {
   name: string;
   appearance?: string | undefined;
   note: string;
+  /** Set for a person with a card or from the library; otherwise built from the name, appearance and note. */
+  source?: PortraitSource | undefined;
   pictured?: boolean;
   target?: GuideImageTarget | undefined;
 };
 
 function portraitImages(people: Portrait[]): GuideImage[] {
   const seen = new Set<string>();
-  return people.flatMap(({ id, name, appearance, note, pictured, target }) => {
+  return people.flatMap(({ id, name, appearance, note, source, pictured, target }) => {
     if (!name.trim() || pictured || seen.has(id)) return [];
     seen.add(id);
     return [
-      { id, kind: "portrait", subject: name.trim(), details: [appearance ?? "", note], target },
+      {
+        id,
+        kind: "portrait",
+        subject: name.trim(),
+        details: [appearance ?? "", note],
+        target,
+        person: source ?? { name: name.trim(), appearance, note },
+      },
     ];
   });
 }
@@ -217,12 +230,18 @@ export function guideImages(draft: GuideInterview, library: ImageLibrary): Guide
   );
   const people = [draft.role, ...draft.people].map((person, index) => {
     const character = library.characters.find(({ id }) => id === person.existingId);
+    const name = person.name.trim() || character?.name || "";
     return {
       id: character ? "character-" + character.id : "draft-person-" + index,
-      name: person.name.trim() || character?.name || "",
+      name,
       appearance: character?.appearance,
       note: person.note,
-      pictured: !!character?.portraitDataUrl,
+      // A library character: the card that is the default, with the interview's note for this adventure.
+      ...(character
+        ? { source: { ...portraitSourceFromCharacter(character), name, note: person.note } }
+        : {}),
+      // Whether a portrait is missing depends on the picture the adventure would use, not on a card.
+      pictured: !!(character && referenceFor(character).portraitDataUrl),
     };
   });
   const items = draft.items.map((item, index) => {
@@ -283,7 +302,8 @@ export function savedGuideImages(campaign: CampaignTemplate, library: ImageLibra
       name: character.name,
       appearance: character.appearance,
       note: character.personality,
-      pictured: !!character.portraitDataUrl,
+      source: portraitSourceFromCharacter(character, campaign),
+      pictured: !!referenceFor(character, campaign).portraitDataUrl,
       target: {
         kind: "character",
         id: character.id,
@@ -294,11 +314,24 @@ export function savedGuideImages(campaign: CampaignTemplate, library: ImageLibra
     };
   });
   if (campaign.player) {
+    // A player role with a library character is built on the card the adventure chose; one without has
+    // no card, and its own copies are used.
+    const { character: playerCharacter } = playerReferenceFor(campaign, library.characters);
     people.unshift({
       id: "player",
       name: campaign.player.name,
       appearance: campaign.player.appearance,
       note: campaign.player.personality,
+      ...(playerCharacter
+        ? {
+            source: {
+              ...portraitSourceFromCharacter(playerCharacter, campaign),
+              name: campaign.player.name,
+              appearance: campaign.player.appearance,
+              note: campaign.player.personality,
+            },
+          }
+        : {}),
       pictured: !!campaign.player.portraitDataUrl,
       target: { kind: "player", id: campaign.id, name: campaign.player.name },
     });

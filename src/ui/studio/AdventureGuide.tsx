@@ -941,6 +941,7 @@ function GuideWorkspace({
           {savedCampaign && (
             <GuideImagePlan
               key={savedCampaign.id}
+              style={savedCampaign.imageStyle}
               saved
               images={savedGuideImages(savedCampaign, library)}
               onSave={(target, image) => repo.saveGuideImage(target, image)}
@@ -1196,7 +1197,11 @@ function GuideWorkspace({
               </fieldset>
             </details>
             {draft.premise.trim() && (
-              <GuideImagePlan key={draft.id} images={guideImages(draft, library)} />
+              <GuideImagePlan
+                key={draft.id}
+                images={guideImages(draft, library)}
+                style={draft.imageStyle}
+              />
             )}
           </aside>
         </div>

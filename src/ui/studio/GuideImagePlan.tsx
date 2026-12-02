@@ -1,6 +1,11 @@
 import { useRef, useState } from "react";
 import type { GuideImage, GuideImageTarget } from "../../library/guideImages";
-import { useTranslate } from "../i18n/LanguageProvider";
+import {
+  characterImagePrompt,
+  styleLine,
+  type PromptStyle,
+} from "../../library/characterImagePrompt";
+import { useLanguageControls, useTranslate } from "../i18n/LanguageProvider";
 import { prepareGuideImage } from "./guideImageFiles";
 import type { SceneImagePair } from "./portrait";
 
@@ -32,9 +37,12 @@ export function GuideImagePlan({
   saved = false,
   onSave,
   onReload,
+  style,
 }: {
   images: GuideImage[];
   saved?: boolean;
+  /** The adventure's image style: it ends every prompt. */
+  style?: PromptStyle | undefined;
   onSave?: SaveImage;
   onReload?: () => Promise<void>;
 }) {
@@ -88,6 +96,7 @@ export function GuideImagePlan({
                 image={image}
                 saved={saved}
                 onSave={save}
+                style={style}
               />
             ))}
           </>
@@ -103,18 +112,34 @@ function ImagePrompt({
   image,
   saved,
   onSave,
+  style,
 }: {
   image: GuideImage;
   saved: boolean;
   onSave: SaveImage;
+  style?: PromptStyle | undefined;
 }) {
   const t = useTranslate();
+  const language = useLanguageControls()?.language ?? "en";
   const [label, instruction] = imageLabels[image.kind];
   const subject = image.subject || t("cgOpening");
-  const prompt = [
-    t(instruction, { subject }),
-    ...new Set(image.details.map((detail) => detail.trim()).filter(Boolean)),
-  ].join("\n\n");
+  const prompt =
+    image.kind === "portrait" && image.person
+      ? // A portrait is built on the card that applies, or on the appearance and the note.
+        characterImagePrompt({
+          person: image.person,
+          subject: t("cgImagePortraitSubject"),
+          style,
+          language,
+          referenceImages: false,
+        }).text
+      : [
+          t(instruction, { subject }),
+          ...new Set(image.details.map((detail) => detail.trim()).filter(Boolean)),
+          style ? styleLine(style, language) : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n");
   const input = useRef<HTMLTextAreaElement>(null);
   const [feedback, setFeedback] = useState<{ prompt: string; copied: boolean }>();
 
