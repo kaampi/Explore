@@ -26,6 +26,9 @@ const BUNDLED_STYLE: Readonly<Record<string, string>> = {
   "example-ruleset-reality": "photo-natural",
 };
 
+/** The ids of the styles Explore suggests, for the test that they are all in the catalogue. */
+export const BUNDLED_STYLE_IDS: readonly string[] = Object.values(BUNDLED_STYLE);
+
 /**
  * What Explore remembers between adventures, per rule-set. `""` is a choice too: "Standard" for a voice
  * and "No particular style" for a style are remembered as well. This is a setting in Explore, not a
