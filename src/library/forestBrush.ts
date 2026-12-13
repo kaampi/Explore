@@ -1,5 +1,5 @@
 import type { MapNode } from "./worldMap";
-import { curvePoint, splitEdge, type ShapePoint, type XY } from "./mapShapes";
+import { curvePoint, shapePath, splitEdge, type ShapePoint, type XY } from "./mapShapes";
 import { simplifyRoute } from "./routeSimplify";
 
 const cache = new WeakMap<MapNode, Uint8Array>();
@@ -238,6 +238,14 @@ export function editContours(node: MapNode, brushContours: ShapePoint[][]): MapN
 
 export function smoothBrushPath(node: MapNode): string {
   if (node.brush && smoothPaths.has(node)) return smoothPaths.get(node)!;
+  // Keep straight plot edges and sharp corners after editing a field.
+  if (node.kind === "Field" && node.brushContours && !node.brush?.length) {
+    const path = node.brushContours
+      .map((ring) => shapePath(ring, (p) => ({ x: p.x * 800, y: p.y * 600 })))
+      .join(" ");
+    smoothPaths.set(node, path);
+    return path;
+  }
   let result = "";
   for (const points of traceRings(node)) {
     const outline = points.length > 12 ? points.filter((_, i) => i % 3 === 0) : points,

@@ -7,14 +7,13 @@ export function treeDetailOpacity(rank: number, scale: number): number {
 export function mapLabelIds(nodes: MapNode[], scale: number, selected: string): Set<string> {
   const result = new Set<string>(),
     boxes: { x: number; y: number; w: number; h: number }[] = [];
-  const priority = (n: MapNode) =>
-    n.id === selected
-      ? 100
-      : ["settlement", "region"].includes(n.kind.toLowerCase())
-        ? 80
-        : n.isArea
-          ? 10
-          : 40;
+  const priority = (n: MapNode) => {
+    if (n.id === selected) return 100;
+    if (["settlement", "region"].includes(n.kind.toLowerCase())) return 80;
+    if (n.kind === "Field") return 20;
+    if (n.kind === "Shrubs") return 15;
+    return n.isArea ? 10 : 40;
+  };
   for (const n of [...nodes]
     .filter((n) => !n.isJunction)
     .sort((a, b) => priority(b) - priority(a) || a.id.localeCompare(b.id))) {

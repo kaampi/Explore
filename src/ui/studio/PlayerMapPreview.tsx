@@ -1,10 +1,10 @@
 import { mapBackgroundColor } from "../../library/worldMap";
 import { SettlementOverview, BuildingSymbol, hasStandaloneSymbol } from "./SettlementArtwork";
-import { BrushTerrain, forestRoads, woodlandPaper } from "./ForestBrush";
+import { BrushTerrain, forestRoads, hasEditableOutline, woodlandPaper } from "./ForestBrush";
 import { WoodlandRoad } from "./RouteDrawing";
 import { mapLabelIds } from "./mapDetail";
 import { useState } from "react";
-import type { WorldMap } from "@library/worldMap";
+import type { MapNode, WorldMap } from "@library/worldMap";
 import { knownMapNodes } from "@library/mapVisibility";
 import { rectanglePoints, shapePath } from "@library/mapShapes";
 import { mapPosition } from "@library/mapGeometry";
@@ -23,6 +23,18 @@ export function PlayerMapPreview({ map, level }: { map: WorldMap; level: string 
     nodes,
     map.routes.filter((r) => r.access !== "hidden"),
   );
+  const drawBrush = (n: MapNode) => (
+    <BrushTerrain
+      key={n.id}
+      corridors={corridors}
+      mountains={nodes.filter((m) => m.kind === "Mountain" && m.brush)}
+      node={n}
+      {...(n.parentId && known.find((p) => p.id === n.parentId)
+        ? { parent: known.find((p) => p.id === n.parentId)! }
+        : {})}
+      clearings={nodes.filter((c) => c.parentId === n.id && c.kind === "Clearing" && c.brush)}
+    />
+  );
   return (
     <section className="world-map__workspace">
       <div className="world-map__canvas-heading">
@@ -36,6 +48,7 @@ export function PlayerMapPreview({ map, level }: { map: WorldMap; level: string 
         role="img"
         aria-label="Map showing only discovered places"
       >
+        {nodes.filter(hasEditableOutline).map(drawBrush)}
         {map.routes.map((r) => {
           const a = nodes.find((n) => n.id === r.from),
             b = nodes.find((n) => n.id === r.to);
@@ -65,17 +78,9 @@ export function PlayerMapPreview({ map, level }: { map: WorldMap; level: string 
                 routes={map.routes.filter((r) => r.access !== "hidden")}
               />
             ) : n.brush ? (
-              <BrushTerrain
-                corridors={corridors}
-                mountains={nodes.filter((m) => m.kind === "Mountain" && m.brush)}
-                node={n}
-                {...(n.parentId && map.nodes.find((p) => p.id === n.parentId)
-                  ? { parent: map.nodes.find((p) => p.id === n.parentId)! }
-                  : {})}
-                clearings={nodes.filter(
-                  (c) => c.parentId === n.id && c.kind === "Clearing" && c.brush,
-                )}
-              />
+              hasEditableOutline(n) ? null : (
+                drawBrush(n)
+              )
             ) : (
               <path
                 d={shapePath(n.shape ?? rectanglePoints(), (p) => mapPosition(n, p))}

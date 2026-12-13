@@ -1,12 +1,12 @@
 // Draw small ink-and-wash crowns once. All distances are in the sprite's local units.
-function randomSource(seed: number) {
+export function randomSource(seed: number) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
 }
 
-function crown(index: number) {
+function crown(index: number, shrub = false) {
   const rand = randomSource(6793 + index * 149);
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 192;
@@ -14,7 +14,7 @@ function crown(index: number) {
   ctx.scale(3, 3);
   ctx.translate(28, 28);
   ctx.lineJoin = ctx.lineCap = "round";
-  const hue = 66 + rand() * 26;
+  const hue = shrub ? 90 + rand() * 26 : 66 + rand() * 26;
   const tint = rand() * 12;
   const ink = "#343825";
   const wash = (light: number) => `hsl(${hue} 24% ${light + tint}%)`;
@@ -42,26 +42,30 @@ function crown(index: number) {
     path.closePath();
     return path;
   }
-  const silhouette = tuft(0, 0, 20, 26);
+  if (shrub) {
+    ctx.rotate((rand() - 0.5) * 1.6);
+    ctx.scale(1, 0.82);
+  }
+  const silhouette = tuft(0, 0, 20, shrub ? 14 : 26);
   ctx.save();
-  ctx.translate(6, 7);
+  ctx.translate(shrub ? 3 : 6, shrub ? 4 : 7);
   ctx.fillStyle = "rgba(44,55,61,.28)";
   ctx.fill(silhouette);
   ctx.restore();
   ctx.fillStyle = wash(25);
   ctx.fill(silhouette);
   ctx.strokeStyle = ink;
-  ctx.lineWidth = 1.35;
+  ctx.lineWidth = shrub ? 2 : 1.35;
   ctx.stroke(silhouette);
   ctx.clip(silhouette);
   // Clusters on the north-west side catch the light. Leave broken hatching in the shade.
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < (shrub ? 6 : 12); i++) {
     const angle = i * 2.4 + index;
-    const distance = i < 8 ? 15 : i < 11 ? 7 : 2;
+    const distance = shrub ? (i < 5 ? 12 : 1) : i < 8 ? 15 : i < 11 ? 7 : 2;
     const x = Math.cos(angle) * distance - 1.6,
       y = Math.sin(angle) * distance - 2;
-    const r = 6 + rand() * 3.5;
-    const cluster = tuft(x, y, r, 12);
+    const r = (shrub ? 9 : 6) + rand() * 3.5;
+    const cluster = tuft(x, y, r, shrub ? 7 : 12);
     ctx.fillStyle = wash(38 + (i >= 8 ? 6 : 0) - (x + y) * 0.43);
     ctx.fill(cluster);
     ctx.lineWidth = 0.85;
@@ -81,11 +85,24 @@ function crown(index: number) {
     }
     ctx.restore();
   }
+  if (shrub && index % 3 !== 0) {
+    ctx.fillStyle = index % 3 === 1 ? "#ffedbc" : "#c75d37";
+    ctx.strokeStyle = "#533b21";
+    ctx.lineWidth = 1.1;
+    for (let i = 0; i < 7; i++) {
+      ctx.beginPath();
+      ctx.arc((rand() - 0.5) * 32, (rand() - 0.5) * 29, 1.6 + rand(), 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
   return canvas;
 }
 
 let crowns: HTMLCanvasElement[] | undefined;
-export function woodlandCrowns() {
+let shrubs: HTMLCanvasElement[] | undefined;
+export function woodlandCrowns(shrub = false) {
+  if (shrub) return (shrubs ??= Array.from({ length: 12 }, (_, i) => crown(i, true)));
   return (crowns ??= Array.from({ length: 12 }, (_, i) => crown(i)));
 }
 

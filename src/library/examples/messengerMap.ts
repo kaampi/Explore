@@ -1,5 +1,5 @@
 import type { WorldMap, MapNode } from "../worldMap";
-import { brushBounds } from "../forestBrush";
+import { brushBounds, editContours } from "../forestBrush";
 import type { ShapePoint } from "../mapShapes";
 
 export function messengerMap(language: "sv" | "nb" | "en" = "en"): WorldMap {
@@ -57,7 +57,11 @@ export function messengerMap(language: "sv" | "nb" | "en" = "en"): WorldMap {
       "Portvakten spør om du har sett den savnede vognen.",
     ),
   );
-  function painted(kind: "Forest" | "Clearing", name: string, stamps: number[][]): MapNode {
+  function painted(
+    kind: "Forest" | "Clearing" | "Field" | "Shrubs",
+    name: string,
+    stamps: number[][],
+  ): MapNode {
     const id = crypto.randomUUID();
     const node: MapNode = {
       id,
@@ -91,6 +95,63 @@ export function messengerMap(language: "sv" | "nb" | "en" = "en"): WorldMap {
   const clearing = painted("Clearing", local("Clearing", "Gläntan", "Lysningen"), [[424, 310, 59]]);
   clearing.parentId = forest.id;
   clearing.isArea = true;
+  function field(
+    name: string,
+    crop: NonNullable<MapNode["crop"]>,
+    rowAngle: number,
+    corners: [number, number][],
+  ) {
+    const node = painted("Field", name, []);
+    return editContours({ ...node, crop, rowAngle }, [
+      corners.map(([x, y]) => ({ x: x / 800, y: y / 600 })),
+    ]);
+  }
+  const rye = field(local("Rye field", "Rågåkern", "Rugåkeren"), "grain", 34, [
+    [24, 435],
+    [81, 406],
+    [121, 449],
+    [178, 485],
+    [122, 569],
+    [33, 550],
+  ]);
+  const garden = field(local("Cabbage patch", "Kållandet", "Kålåkeren"), "greens", 14, [
+    [192, 493],
+    [241, 507],
+    [316, 521],
+    [305, 576],
+    [146, 572],
+  ]);
+  const tilled = field(local("South field", "Söderåkern", "Søråkeren"), "ploughed", 119, [
+    [646, 430],
+    [709, 330],
+    [767, 354],
+    [766, 495],
+    [694, 478],
+  ]);
+  const hedge = painted("Shrubs", local("Rose hedge", "Nyponhäcken", "Nypehekken"), [
+    [135, 570, 10],
+    [144, 553, 12],
+    [155, 537, 13],
+    [166, 520, 11],
+    [176, 501, 13],
+    [185, 486, 12],
+    [200, 484, 10],
+    [217, 489, 12],
+    [235, 494, 9],
+    [249, 496, 8],
+  ]);
+  hedge.treeDensity = 1.65;
+  const thicket = painted("Shrubs", local("Blackthorn", "Slånsnåren", "Slåpekrattet"), [
+    [647, 454, 16],
+    [632, 469, 19],
+    [604, 491, 24],
+    [630, 502, 13],
+    [666, 466, 13],
+    [582, 505, 13],
+    [560, 513, 10],
+    [680, 481, 11],
+    [690, 494, 10],
+  ]);
   const route = (
     a: MapNode,
     b: MapNode,
@@ -111,7 +172,7 @@ export function messengerMap(language: "sv" | "nb" | "en" = "en"): WorldMap {
     mapType: "world",
     background: "#ebe0c6",
     minutesPerCell: 5,
-    nodes: [forest, clearing, fork, cart, gate],
+    nodes: [forest, clearing, rye, garden, tilled, hedge, thicket, fork, cart, gate],
     routes: [
       route(fork, gate, "road", [
         { x: 30, y: 81, incoming: { x: 21, y: 79 }, outgoing: { x: 45, y: 85 } },

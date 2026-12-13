@@ -24,7 +24,13 @@ import { instantiateBlueprint } from "@library/placeBlueprint";
 import { brushPath, smoothBrushPath, editableContours, editContours } from "@library/forestBrush";
 import type { TerrainBrushMode } from "./ForestBrush";
 import { mapLabelIds } from "./mapDetail";
-import { BrushTerrain, ForestBrushInput, forestRoads, woodlandPaper } from "./ForestBrush";
+import {
+  BrushTerrain,
+  hasEditableOutline,
+  ForestBrushInput,
+  forestRoads,
+  woodlandPaper,
+} from "./ForestBrush";
 import { Menu, type MenuItem } from "../components/Menu";
 import { MapToolIcon } from "./MapToolIcon";
 import { attachRoadJunction } from "@library/mapJunctions";
@@ -68,7 +74,7 @@ export function WorldMapStudio({
 }) {
   const t = useTranslate();
   const language = useLanguageControls()?.language ?? "en";
-  const [woodsLayer, setWoodsLayer] = useState<SVGGElement | null>(null);
+  const [terrainLayer, setTerrainLayer] = useState<SVGGElement | null>(null);
   const [settlementDraft, setSettlementDraft] = useState<{
       x: number;
       y: number;
@@ -142,6 +148,16 @@ export function WorldMapStudio({
   }, [zoom]);
   const pan = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const [brushMode, setBrushMode] = useState<TerrainBrushMode | null>(null);
+  const brushes = [
+    { mode: "forest", label: "Forest", action: "Paint Forest" },
+    { mode: "clearing", label: "Clearing", action: "Paint Clearing" },
+    { mode: "shrubs", label: t("mapShrubs"), action: t("mapPaintShrubs") },
+    { mode: "field", label: t("mapField"), action: t("mapPaintField") },
+    { mode: "lake", label: "Lake", action: "Paint Lake" },
+    { mode: "low", label: "Low mountain", action: "Paint Low mountain" },
+    { mode: "mid", label: "High mountain", action: "Paint High mountain" },
+    { mode: "peak", label: "Snow peak", action: "Paint Snow peak" },
+  ] as const;
   const [brushRadius, setBrushRadius] = useState(45);
   const [sketchMode, setSketchMode] = useState<"road" | "path" | null>(null),
     [autoJunctions, setAutoJunctions] = useState(true);
@@ -362,7 +378,9 @@ export function WorldMapStudio({
         : (n.color ?? "#c6d5bb");
   };
   const landMask = (n: MapNode) =>
-    ["forest", "mountain", "settlement", "building"].includes(n.kind.toLowerCase())
+    ["forest", "shrubs", "field", "mountain", "settlement", "building"].includes(
+      n.kind.toLowerCase(),
+    )
       ? "url(#land-mask-" + n.id + ")"
       : n.isArea && map.nodes.find((p) => p.id === n.parentId)?.kind.toLowerCase() === "forest"
         ? "url(#land-mask-" + n.id + ")"
@@ -399,19 +417,15 @@ export function WorldMapStudio({
           )),
     )
     .sort((a, b) => Number(Boolean(a.isArea)) - Number(Boolean(b.isArea)));
-  const woodland =
-    node?.brush && (node.kind === "Forest" || node.kind === "Clearing") && visible.includes(node)
-      ? node
-      : undefined;
-  const paintingWoodland = woodland && brushMode === woodland.kind.toLowerCase();
-  const editingWoodland = shapeEditing || paintingWoodland ? woodland : undefined;
+  const outlinedTerrain =
+    node && hasEditableOutline(node) && visible.includes(node) ? node : undefined;
+  const paintingOutline = outlinedTerrain && brushMode === outlinedTerrain.kind.toLowerCase();
+  const editingOutline = shapeEditing || paintingOutline ? outlinedTerrain : undefined;
   const contours = useMemo(
-    () => (editingWoodland ? editableContours(editingWoodland) : []),
-    [editingWoodland],
+    () => (editingOutline ? editableContours(editingOutline) : []),
+    [editingOutline],
   );
-  const corridors = visible.some((n) => n.brush && n.kind === "Forest")
-    ? forestRoads(visible, map.routes)
-    : "";
+  const corridors = visible.some(hasEditableOutline) ? forestRoads(visible, map.routes) : "";
   const paper = woodlandPaper(visible);
   const selectedRoute = map.routes.find((r) => r.id === routeSelected),
     routeFrom = map.nodes.find((n) => n.id === selectedRoute?.from),
@@ -1603,27 +1617,53 @@ export function WorldMapStudio({
               />
             )}
             <div style={playerPreview || interiorBuilding ? { display: "none" } : undefined}>
-              {woodland && !sketchMode && !panMode && tool === "move" && (
+              {outlinedTerrain && !sketchMode && !panMode && tool === "move" && (
                 <div className="settlement-tools">
                   <button
                     type="button"
-                    aria-pressed={!!editingWoodland}
-                    onClick={() => activateTool(editingWoodland ? "move" : "nodes")}
+                    aria-pressed={!!editingOutline}
+                    onClick={() => activateTool(editingOutline ? "move" : "nodes")}
                   >
-                    {editingWoodland ? t("mapFinishEdge") : t("mapEditEdge")}
+                    {editingOutline ? t("mapFinishEdge") : t("mapEditEdge")}
                   </button>
-                  {woodland.kind === "Forest" && (
+                  {outlinedTerrain.kind === "Forest" && (
+                    <select
+                      aria-label={t("mapTreeType")}
+                      value={outlinedTerrain.treeStyle ?? "pine"}
+                      onChange={(e) =>
+                        patch({ treeStyle: e.target.value === "pine" ? "pine" : "broadleaf" })
+                      }
+                    >
+                      <option value="pine">{t("mapConifers")}</option>
+                      <option value="broadleaf">{t("mapBroadleaf")}</option>
+                    </select>
+                  )}
+                  {outlinedTerrain.kind === "Field" && (
                     <>
                       <select
-                        aria-label={t("mapTreeType")}
-                        value={woodland.treeStyle ?? "pine"}
-                        onChange={(e) =>
-                          patch({ treeStyle: e.target.value === "pine" ? "pine" : "broadleaf" })
-                        }
+                        aria-label={t("mapCrop")}
+                        value={outlinedTerrain.crop ?? "grain"}
+                        onChange={(e) => patch({ crop: e.target.value as MapNode["crop"] })}
                       >
-                        <option value="pine">{t("mapConifers")}</option>
-                        <option value="broadleaf">{t("mapBroadleaf")}</option>
+                        <option value="grain">{t("mapGrain")}</option>
+                        <option value="greens">{t("mapGreens")}</option>
+                        <option value="ploughed">{t("mapPloughed")}</option>
                       </select>
+                      <label>
+                        {t("mapRowAngle")}{" "}
+                        <input
+                          type="range"
+                          min="0"
+                          max="180"
+                          value={outlinedTerrain.rowAngle ?? 25}
+                          onChange={(e) => patch({ rowAngle: Number(e.target.value) })}
+                        />{" "}
+                        {outlinedTerrain.rowAngle ?? 25}°
+                      </label>
+                    </>
+                  )}
+                  {(outlinedTerrain.kind === "Shrubs" || outlinedTerrain.kind === "Forest") && (
+                    <>
                       <label>
                         {t("mapTreeDensity")}{" "}
                         <input
@@ -1631,19 +1671,24 @@ export function WorldMapStudio({
                           min="10"
                           max="200"
                           step="5"
-                          value={Math.round(100 * (woodland.treeDensity ?? 1))}
+                          value={Math.round(100 * (outlinedTerrain.treeDensity ?? 1))}
                           onChange={(e) => patch({ treeDensity: Number(e.target.value) / 100 })}
                         />
                       </label>
                       <button
                         type="button"
-                        onClick={() => patch({ treeSeed: (woodland.treeSeed ?? 0) + 1 })}
+                        onClick={() => patch({ treeSeed: (outlinedTerrain.treeSeed ?? 0) + 1 })}
                       >
-                        {t("mapVaryTrees")}
+                        {outlinedTerrain.kind === "Shrubs" ? t("mapVaryShrubs") : t("mapVaryTrees")}
                       </button>
                     </>
                   )}
-                  {editingWoodland && <span>{t("mapEdgeHelp")}</span>}
+                  {paintingOutline && (brushMode === "field" || brushMode === "shrubs") && (
+                    <button type="button" onClick={() => setSelected("")}>
+                      {brushMode === "field" ? t("mapNewField") : t("mapNewShrubs")}
+                    </button>
+                  )}
+                  {editingOutline && <span>{t("mapEdgeHelp")}</span>}
                 </div>
               )}
               {node?.kind === "Mountain" && node.brush && (
@@ -1685,15 +1730,9 @@ export function WorldMapStudio({
               {brushMode && (
                 <div className="world-map__toolbar">
                   <strong>
-                    {brushMode === "forest"
-                      ? "Paint forest"
-                      : brushMode === "clearing"
-                        ? "Paint clearing"
-                        : brushMode === "lake"
-                          ? "Paint lake"
-                          : ["low", "mid", "peak"].includes(brushMode)
-                            ? "Paint mountain height"
-                            : "Erase selected terrain"}
+                    {brushMode === "erase"
+                      ? "Erase selected terrain"
+                      : brushes.find((item) => item.mode === brushMode)?.action}
                   </strong>
                   <label>
                     Brush size (Alt + scroll)
@@ -1885,20 +1924,11 @@ export function WorldMapStudio({
                           role="toolbar"
                           aria-label="Terrain painting"
                         >
-                          {(
-                            [
-                              { mode: "forest", label: "Forest" },
-                              { mode: "clearing", label: "Clearing" },
-                              { mode: "lake", label: "Lake" },
-                              { mode: "low", label: "Low mountain" },
-                              { mode: "mid", label: "High mountain" },
-                              { mode: "peak", label: "Snow peak" },
-                            ] as const
-                          ).map((item) => (
+                          {brushes.map((item) => (
                             <button
                               key={item.mode}
                               type="button"
-                              aria-label={"Paint " + item.label}
+                              aria-label={item.action}
                               aria-pressed={brushMode === item.mode}
                               title={item.label}
                               onClick={() => {
@@ -1983,7 +2013,9 @@ export function WorldMapStudio({
                                   .filter(
                                     (other) =>
                                       isWater(other) ||
-                                      ((n.kind.toLowerCase() === "forest" || n.isArea) &&
+                                      ((n.kind.toLowerCase() === "forest" ||
+                                        hasEditableOutline(n) ||
+                                        n.isArea) &&
                                         other.kind.toLowerCase() === "settlement"),
                                   )
                                   .map((other) => (
@@ -2207,7 +2239,7 @@ export function WorldMapStudio({
                             setCrossingSelected("");
                           }}
                         />
-                        <g ref={setWoodsLayer} />
+                        <g ref={setTerrainLayer} />
                         {map.routes.map((r) => {
                           const a = visible.find((n) => n.id === r.from),
                             b = visible.find((n) => n.id === r.to);
@@ -2443,7 +2475,7 @@ export function WorldMapStudio({
                                   selected={n.id === selected}
                                 />
                               ) : n.brush ? (
-                                <TerrainLayer host={woodsLayer} node={n} mask={landMask(n)}>
+                                <TerrainLayer host={terrainLayer} node={n} mask={landMask(n)}>
                                   <BrushTerrain
                                     corridors={corridors}
                                     mountains={visible.filter(
@@ -3029,11 +3061,11 @@ export function WorldMapStudio({
                             onSelect={setSelected}
                           />
                         )}
-                        {editingWoodland &&
+                        {editingOutline &&
                           contours.map((shape, index) => (
                             <ShapeEditor
-                              key={editingWoodland.id + "-" + index}
-                              node={{ ...editingWoodland, shape }}
+                              key={editingOutline.id + "-" + index}
+                              node={{ ...editingOutline, shape }}
                               controlScale={controlScale}
                               active
                               movable={false}
@@ -3042,7 +3074,7 @@ export function WorldMapStudio({
                                 const rings = contours.map((ring, i) =>
                                   i === index ? next : ring,
                                 );
-                                patch(editContours(editingWoodland, rings));
+                                patch(editContours(editingOutline, rings));
                               }}
                             />
                           ))}
@@ -3943,7 +3975,7 @@ export function WorldMapStudio({
   );
 }
 
-// Keep roads clickable across painted woods. Events bubble to the place in the React tree.
+// Keep roads clickable across painted terrain. Events bubble to the place in the React tree.
 function TerrainLayer({
   host,
   node,
@@ -3955,7 +3987,7 @@ function TerrainLayer({
   mask: string | undefined;
   children: React.ReactNode;
 }) {
-  if (!host || (node.kind !== "Forest" && node.kind !== "Clearing")) return children;
+  if (!host || !hasEditableOutline(node)) return children;
   return createPortal(
     <g mask={mask} style={{ cursor: "pointer" }}>
       {children}

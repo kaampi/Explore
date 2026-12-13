@@ -1,3 +1,4 @@
+import { smoothBrushPath } from "@library/forestBrush";
 import { mapBackgroundColor } from "../../library/worldMap";
 import { SettlementOverview, BuildingSymbol } from "./SettlementArtwork";
 import { WorldInformationBrowser } from "./WorldInformationBrowser";
@@ -184,6 +185,20 @@ export function MapLibrary({ repo }: { repo: IndexedDBRepository }) {
                                 nodes={w.worldMap?.nodes ?? []}
                                 routes={w.worldMap?.routes ?? []}
                                 detailScale={0.4}
+                              />
+                            ) : n.brush && (n.kind === "Field" || n.kind === "Shrubs") ? (
+                              <path
+                                d={smoothBrushPath(n)}
+                                fillRule="evenodd"
+                                fill={
+                                  n.kind === "Shrubs"
+                                    ? "#648253"
+                                    : n.crop === "greens"
+                                      ? "#94a056"
+                                      : n.crop === "ploughed"
+                                        ? "#b27c54"
+                                        : "#dec17b"
+                                }
                               />
                             ) : (
                               <>

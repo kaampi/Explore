@@ -110,6 +110,8 @@ export const WorldMapSchema = z
         minutesPerCell: z.number().positive().optional(),
         shape: z.array(ShapePointSchema).min(3).max(200).optional(),
         brushContours: z.array(z.array(ShapePointSchema).min(3)).optional(),
+        crop: z.enum(["grain", "greens", "ploughed"]).optional(),
+        rowAngle: z.number().min(0).max(180).optional(),
         treeStyle: z.enum(["pine", "broadleaf"]).optional(),
         treeDensity: z.number().min(0.1).max(2).optional(),
         treeSeed: z.number().int().nonnegative().optional(),

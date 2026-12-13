@@ -10,7 +10,12 @@ import { rectanglePoints, shapePath } from "../../library/mapShapes";
 import { smoothBrushPath } from "../../library/forestBrush";
 import { openRoutePath, routePoints } from "../../library/mapRoutes";
 import { settlementWorldContext } from "../../library/settlementContext";
-import { BrushTerrain, forestRoads, woodlandPaper } from "../studio/ForestBrush";
+import {
+  BrushTerrain,
+  illustratedTerrain,
+  forestRoads,
+  woodlandPaper,
+} from "../studio/ForestBrush";
 import { WoodlandRoad } from "../studio/RouteDrawing";
 import { BuildingSymbol, SettlementOverview } from "../studio/SettlementArtwork";
 import { SettlementWorldContext } from "../studio/SettlementWorldContext";
@@ -19,7 +24,8 @@ import "./playMap.css";
 
 const terrain = (n: MapNode) =>
   !n.symbol &&
-  (n.isArea ||
+  (illustratedTerrain(n) ||
+    n.isArea ||
     ["forest", "lake", "river", "sea", "ocean", "mountain", "region", "marsh"].includes(
       n.kind.toLowerCase(),
     ));
@@ -164,7 +170,7 @@ function MapSurface({
                 Number(/lake|river|sea|ocean/i.test(b.kind)),
             )
             .map((n) => {
-              if (n.brush && n.kind === "Forest" && n.treeStyle === "broadleaf")
+              if (illustratedTerrain(n))
                 return (
                   <BrushTerrain
                     key={n.id}
