@@ -1,3 +1,5 @@
+import { messengerMap } from "../../src/library/examples/messengerMap";
+import { applyMapScale } from "../../src/library/mapTravel";
 import { expect, it } from "vitest";
 import { resolveMapMovement } from "../../src/session/mapMovement";
 import { newPlaceTemplate, newRealmTemplate } from "../../src/library/LibrarySchema";
@@ -461,4 +463,30 @@ it("uses a mapped door directly into the building from its exterior and respects
   expect(() => resolveMapMovement("I enter Cottage", f.session, f.worlds, f.places)).toThrow(
     /doorway/,
   );
+});
+
+it("lets the messenger follow the road or take the path via the cart", () => {
+  const sample = messengerMap("sv");
+  const map = applyMapScale(sample, "", sample.minutesPerCell!);
+  const realm = newRealmTemplate({
+    id: "messenger",
+    name: "Budbäraren",
+    note: "",
+    source: "player",
+    worldMap: map,
+  });
+  const places = map.nodes.map((n) =>
+    newPlaceTemplate({ id: n.placeId!, realmId: realm.id, name: n.name }),
+  );
+  const travel = (from: string, to: string) => {
+    const place = places.find((p) => p.name === from)!;
+    const session = quickCharacterSession(exampleCharacterTemplate(), "s", { place, realm });
+    const result = resolveMapMovement("Gå till " + to, session, [realm], places);
+    expect(result.place?.name).toBe(to);
+    return result.travelMinutes!;
+  };
+  const direct = travel("Vägskälet", "Stadsporten");
+  const via = travel("Vägskälet", "Övergivna vagnen") + travel("Övergivna vagnen", "Stadsporten");
+  expect(via).toBeGreaterThan(0);
+  expect(via).toBeLessThan(direct);
 });

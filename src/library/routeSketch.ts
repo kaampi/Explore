@@ -62,7 +62,9 @@ export function sketchSnap(
   const nodes = map.nodes.filter(
     (n) =>
       (n.parentId ?? "") === level &&
-      !["forest", "lake", "river", "mountain", "region", "area"].includes(n.kind.toLowerCase()),
+      !["forest", "field", "shrubs", "lake", "river", "mountain", "region", "area"].includes(
+        n.kind.toLowerCase(),
+      ),
   );
   const node = nodes
     .filter((n) => areaContains(n, p) || distance(n, p) < tolerance)
@@ -177,7 +179,7 @@ export function addRouteSketch(
     (n) =>
       (n.parentId ?? "") === level &&
       !n.isJunction &&
-      ["forest", "mountain", "region", "area"].includes(n.kind.toLowerCase()),
+      ["forest", "field", "shrubs", "mountain", "region", "area"].includes(n.kind.toLowerCase()),
   );
   const membership = (p: XY) =>
     areas

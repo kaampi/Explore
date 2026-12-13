@@ -3,6 +3,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { it, expect, vi } from "vitest";
 import { ForestBrushInput, type TerrainBrushMode } from "../../src/ui/studio/ForestBrush";
+import { PlayerMapPreview } from "../../src/ui/studio/PlayerMapPreview";
+import { messengerMap } from "../../src/library/examples/messengerMap";
 import type { WorldMap } from "../../src/library/worldMap";
 it("paints a forest, authors a child clearing, and erases without creating a new place", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -87,9 +89,56 @@ it("paints a forest, authors a child clearing, and erases without creating a new
     await stroke();
     expect(selected).toBe(mountainId);
     expect(map.nodes.at(-1)?.brush?.at(-1)?.height).toBe(3);
+    await render("field");
+    await stroke();
+    const field = selected;
+    await render("field");
+    await stroke();
+    expect(map.nodes.at(-1)).toMatchObject({ kind: "Field", id: field });
+    expect(map.nodes.at(-1)?.brush).toHaveLength(2);
+    selected = "";
+    await render("field");
+    await stroke();
+    expect(map.nodes.at(-1)).toMatchObject({ kind: "Field", name: "Field 2" });
+    expect(selected).not.toBe(field);
+    await render("shrubs");
+    await stroke();
+    const shrubs = selected;
+    await render("erase");
+    await stroke();
+    expect(map.nodes.at(-1)).toMatchObject({ kind: "Shrubs", id: shrubs });
+    expect(map.nodes.at(-1)?.brush?.at(-1)?.erase).toBe(true);
+    expect(map.nodes.find((n) => n.id === field)?.brush).toHaveLength(2);
   } finally {
     await act(async () => root.unmount());
     el.remove();
     vi.unstubAllGlobals();
+  }
+});
+
+it("previews only discovered field patterns and shrubs, with the saved row directions", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const map = messengerMap("sv");
+  const field = map.nodes.find((n) => n.crop === "greens")!;
+  const hedge = map.nodes.find((n) => n.kind === "Shrubs")!;
+  field.visibility = "arrival";
+  hedge.visibility = "arrival";
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  try {
+    await act(async () => root.render(<PlayerMapPreview map={map} level="" />));
+    const svg = el.querySelector("svg")!;
+    expect(svg.querySelectorAll("pattern[patternTransform]")).toHaveLength(2);
+    expect(svg.textContent).not.toContain(hedge.name);
+    expect(svg.textContent).not.toContain(field.name);
+    await act(async () => el.querySelectorAll("input").forEach((box) => box.click()));
+    expect(svg.querySelectorAll("pattern[patternTransform]")).toHaveLength(3);
+    expect(
+      svg.querySelector('pattern[patternTransform="rotate(' + field.rowAngle + ')"]'),
+    ).toBeTruthy();
+    expect(svg.textContent).toContain(hedge.name);
+    expect(svg.textContent).toContain(field.name);
+  } finally {
+    await act(async () => root.unmount());
   }
 });

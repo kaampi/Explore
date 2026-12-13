@@ -1,9 +1,46 @@
+import { FieldTerrain } from "./FieldTerrain";
+import { useTranslate } from "../i18n/LanguageProvider";
+import { woodlandCrowns, paperTexture } from "./woodlandArt";
 import { MountainTerrain } from "./MountainTerrain";
 import { treeDetailOpacity } from "./mapDetail";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useId, useEffect, useMemo, useRef, useState } from "react";
+import { openRoutePath, routePoints } from "@library/mapRoutes";
 import type { MapNode, WorldMap } from "@library/worldMap";
 import { brushContains, brushBounds, brushPath, smoothBrushPath } from "@library/forestBrush";
-export type TerrainBrushMode = "forest" | "erase" | "clearing" | "lake" | "low" | "mid" | "peak";
+const brushColors: Record<TerrainBrushMode, string> = {
+  erase: "#fcfcf9",
+  lake: "#aacfdc",
+  field: "#d6ac57",
+  shrubs: "#638054",
+  forest: "#93aa7c",
+  peak: "#f5f5f0",
+  mid: "#777e7d",
+  low: "#b4b3a9",
+  clearing: "#b4b3a9",
+};
+const terrainKinds = {
+  forest: "Forest",
+  clearing: "Clearing",
+  shrubs: "Shrubs",
+  field: "Field",
+  lake: "Lake",
+  low: "Mountain",
+  mid: "Mountain",
+  peak: "Mountain",
+} as const;
+export type TerrainBrushMode = keyof typeof terrainKinds | "erase";
+
+export function hasEditableOutline(node: MapNode) {
+  return !!node.brush && ["Forest", "Clearing", "Shrubs", "Field"].includes(node.kind);
+}
+export function illustratedTerrain(node: MapNode) {
+  return (
+    !!node.brush &&
+    (node.kind === "Shrubs" ||
+      node.kind === "Field" ||
+      (node.kind === "Forest" && node.treeStyle === "broadleaf"))
+  );
+}
 type Stroke = NonNullable<MapNode["brush"]>[number];
 function rand(n: number) {
   let a = Math.imul(n ^ 0x9e3779b9, 0x21f0aaad);
@@ -27,18 +64,25 @@ function loadTreeAssets() {
 function ForestTexture({
   trees,
   scale,
+  corridors,
+  broadleaf,
+  shrubs,
 }: {
   trees: { x: number; y: number; size: number; variant: number; rank: number }[];
   scale: number;
+  corridors: string;
+  broadleaf: boolean;
+  shrubs: boolean;
 }) {
   const [texture, setTexture] = useState("");
   useEffect(() => {
     let cancelled = false;
-    if (!trees.length) {
+    if (!trees.length || typeof Path2D === "undefined") {
       setTexture("");
       return;
     }
-    void loadTreeAssets()
+    const assets = broadleaf ? Promise.resolve(woodlandCrowns(shrubs)) : loadTreeAssets();
+    void assets
       .then((images) => {
         if (cancelled) return;
         const canvas = document.createElement("canvas");
@@ -47,10 +91,28 @@ function ForestTexture({
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
         ctx.scale(2, 2);
+        const roads = corridors ? new Path2D(corridors) : null;
+        ctx.lineCap = ctx.lineJoin = "round";
         for (const t of trees) {
-          const alpha = treeDetailOpacity(t.rank, scale);
+          const alpha = shrubs ? 1 : treeDetailOpacity(t.rank, scale);
           if (alpha <= 0) continue;
-          ctx.globalAlpha = alpha;
+          if (broadleaf && alpha < 0.5) continue;
+          ctx.globalAlpha = broadleaf ? 1 : alpha;
+          if (roads) {
+            ctx.lineWidth = 10 + t.size * (broadleaf ? 0.76 : 1);
+            if (ctx.isPointInStroke(roads, t.x * 2, (broadleaf ? t.y : t.y - t.size / 2) * 2))
+              continue;
+          }
+          if (broadleaf) {
+            ctx.drawImage(
+              images[t.variant - 1]!,
+              t.x - t.size * 0.61,
+              t.y - t.size * 0.61,
+              t.size * 1.4,
+              t.size * 1.4,
+            );
+            continue;
+          }
           ctx.drawImage(
             images[t.variant - 1]!,
             t.x - (t.size * 63) / 166,
@@ -67,10 +129,26 @@ function ForestTexture({
     return () => {
       cancelled = true;
     };
-  }, [trees, scale]);
+  }, [trees, scale, corridors, broadleaf, shrubs]);
   return texture ? (
     <image href={texture} x="0" y="0" width="800" height="600" pointerEvents="none" />
   ) : null;
+}
+export function forestRoads(nodes: MapNode[], routes: WorldMap["routes"]) {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  return routes
+    .map((route) => {
+      if (route.type !== "path" && route.type !== "road") return "";
+      const a = byId.get(route.from),
+        b = byId.get(route.to);
+      return a && b ? openRoutePath(routePoints(route, a, b)) : "";
+    })
+    .join("");
+}
+export function woodlandPaper(nodes: MapNode[]) {
+  return typeof Path2D !== "undefined" && nodes.some(illustratedTerrain)
+    ? { backgroundImage: paperTexture(), backgroundSize: "32% auto" }
+    : {};
 }
 function BrushTerrainView({
   node,
@@ -78,17 +156,50 @@ function BrushTerrainView({
   parent,
   detailScale = 2,
   mountains = [],
+  corridors = "",
 }: {
   node: MapNode;
   clearings?: MapNode[];
   parent?: MapNode;
   detailScale?: number;
   mountains?: MapNode[];
+  corridors?: string;
 }) {
+  const shrubs = node.kind === "Shrubs";
+  const broadleaf = shrubs || node.treeStyle === "broadleaf";
   const trees = useMemo(() => {
-    if (node.kind !== "Forest") return [];
+    if (!shrubs && node.kind !== "Forest") return [];
     const result: { x: number; y: number; size: number; variant: number; rank: number }[] = [];
-    for (let i = 0; i < 4200; i++) {
+    if (shrubs) {
+      const seed = (node.treeSeed ?? 0) * 51001;
+      let first: { x: number; y: number } | undefined;
+      // A jittered lattice keeps small hedges covered even with a narrow brush.
+      for (let y = 4; y < 600; y += 8)
+        for (let x = 4; x < 800; x += 8) {
+          const index = seed + (y * 100 + x) * 5;
+          const cx = x + rand(index) * 7 - 3.5,
+            cy = y + rand(index + 1) * 7 - 3.5;
+          if (!brushContains(node, cx, cy)) continue;
+          first ??= { x: cx, y: cy };
+          const density =
+            (node.treeDensity ?? 1) * (0.57 + 0.14 * Math.sin(x / 12) + 0.13 * Math.cos(y / 11));
+          if (rand(index + 2) > density) continue;
+          result.push({
+            x: cx,
+            y: cy,
+            rank: 0,
+            size: 10 + rand(index + 3) * 10,
+            variant: 1 + Math.floor(rand(index + 4) * 12),
+          });
+        }
+      // A single dab with the smallest brush should still leave one visible shrub.
+      if (!result.length && first)
+        result.push({ ...first, rank: 0, size: 14, variant: 1 + Math.floor(rand(seed) * 12) });
+      return result;
+    }
+    const start = (node.treeSeed ?? 0) * 9000;
+    const count = Math.round((broadleaf ? 2050 : 4200) * (node.treeDensity ?? 1));
+    for (let i = start; i < start + count; i++) {
       const x = rand(i * 7) * 800,
         y = rand(i * 7 + 1) * 600;
       if (!brushContains(node, x, y) || clearings.some((n) => brushContains(n, x, y))) continue;
@@ -119,37 +230,42 @@ function BrushTerrainView({
       const d = Math.min(1, depth / 70),
         blend = d * d * (3 - 2 * d),
         group = (Math.sin(x / 23) + Math.cos(y / 19) + 2) / 4;
-      if (rand(i * 7 + 2) > 0.035 + 0.835 * blend + 0.12 * group * (1 - blend)) continue;
+      const chance = broadleaf
+        ? 0.29 + 0.58 * blend + 0.12 * group
+        : 0.035 + 0.835 * blend + 0.12 * group * (1 - blend);
+      if (rand(i * 7 + 2) > chance) continue;
       result.push({
         x,
         y,
         rank: rand(i * 7 + 6),
-        size: (17 + 15 * blend) * (0.88 + rand(i * 7 + 3) * 0.3),
-        variant: 1 + Math.floor(rand(i * 7 + 4) * 4),
+        size: (broadleaf ? 25 + 14 * blend : 17 + 15 * blend) * (0.88 + rand(i * 7 + 3) * 0.3),
+        variant: 1 + Math.floor(rand(i * 7 + 4) * (broadleaf ? 12 : 4)),
       });
     }
     return result.sort((a, b) => a.y - b.y);
-  }, [node.brush, node.kind, clearings]);
+  }, [node, clearings, broadleaf, shrubs]);
   // Ordered masks let later paint restore erased ground.
-  const id = "brush-" + node.id;
+  const id = useId();
   const hitPath = useMemo(
-    () => (node.kind === "Lake" ? smoothBrushPath(node) : brushPath(node)),
-    [node.brush, node.kind],
+    () =>
+      hasEditableOutline(node) || node.kind === "Lake" ? smoothBrushPath(node) : brushPath(node),
+    [node],
   );
+  const parentPath = parent?.brush ? smoothBrushPath(parent) : undefined;
   return (
     <g
       mask={
-        node.kind === "Forest"
-          ? `url(#highlands-${node.id})`
+        node.kind === "Forest" || shrubs || node.kind === "Field"
+          ? `url(#highlands-${id})`
           : parent?.brush
-            ? `url(#brush-${parent.id})`
+            ? `url(#parent-${id})`
             : undefined
       }
     >
       <path d={hitPath} fill="transparent" fillRule="evenodd" />
       <defs>
         <mask
-          id={`highlands-${node.id}`}
+          id={`highlands-${id}`}
           maskUnits="userSpaceOnUse"
           x="0"
           y="0"
@@ -157,27 +273,60 @@ function BrushTerrainView({
           height="600"
         >
           <rect width="800" height="600" fill="white" />
+          {node.kind === "Field" && corridors && (
+            <path
+              d={corridors}
+              fill="none"
+              stroke="black"
+              strokeWidth="14"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
           {mountains.map((m) => (
             <MountainTerrain key={m.id} node={m} detailScale={detailScale} silhouette />
           ))}
         </mask>
+        {parentPath && (
+          <mask id={`parent-${id}`} maskUnits="userSpaceOnUse" x="0" y="0" width="800" height="600">
+            <path d={parentPath} fill="white" fillRule="evenodd" />
+          </mask>
+        )}
         <mask id={id} maskUnits="userSpaceOnUse" x="0" y="0" width="800" height="600">
           <rect width="800" height="600" fill="black" />
           <path d={hitPath} fill="white" fillRule="evenodd" />
         </mask>
       </defs>
-      <rect
-        width="800"
-        height="600"
-        fill={node.kind === "Lake" ? "#aacfdc" : node.kind === "Forest" ? "#dce2cb" : "#e2e5ce"}
-        mask={`url(#${id})`}
-        opacity={
-          node.kind === "Lake" ? 1 : node.kind === "Mountain" ? 0 : detailScale < 0.8 ? 0.85 : 0.5
-        }
-        pointerEvents="none"
-      />
+      {node.kind === "Field" ? (
+        <FieldTerrain node={node} outline={hitPath} />
+      ) : (
+        <rect
+          width="800"
+          height="600"
+          fill={node.kind === "Lake" ? "#aacfdc" : node.kind === "Forest" ? "#dce2cb" : "#e2e5ce"}
+          mask={`url(#${id})`}
+          opacity={
+            node.kind === "Lake"
+              ? 1
+              : node.kind === "Mountain"
+                ? 0
+                : broadleaf || parent?.treeStyle === "broadleaf"
+                  ? 0.16
+                  : detailScale < 0.8
+                    ? 0.85
+                    : 0.5
+          }
+          pointerEvents="none"
+        />
+      )}
       {node.kind === "Mountain" && <MountainTerrain node={node} detailScale={detailScale} />}{" "}
-      <ForestTexture trees={trees} scale={detailScale} />
+      <ForestTexture
+        trees={trees}
+        scale={detailScale}
+        corridors={corridors}
+        broadleaf={broadleaf}
+        shrubs={shrubs}
+      />
     </g>
   );
 }
@@ -185,6 +334,7 @@ export const BrushTerrain = memo(
   BrushTerrainView,
   (a, b) =>
     a.node === b.node &&
+    a.corridors === b.corridors &&
     a.parent === b.parent &&
     a.detailScale === b.detailScale &&
     (a.mountains?.length ?? 0) === (b.mountains?.length ?? 0) &&
@@ -209,6 +359,7 @@ export function ForestBrushInput({
   onChange: (m: WorldMap) => void;
   onSelect: (id: string) => void;
 }) {
+  const t = useTranslate();
   const active = useRef<{
       map: WorldMap;
       id: string;
@@ -219,20 +370,20 @@ export function ForestBrushInput({
   const [preview, setPreview] = useState<Stroke[]>([]);
   const changeRef = useRef(onChange);
   changeRef.current = onChange;
-  function finish() {
+  function commit() {
     const a = active.current;
     if (!a) return;
     active.current = null;
-    setPreview([]);
-    changeRef.current(a.map);
+    changeRef.current({
+      ...a.map,
+      nodes: a.map.nodes.map((n) => (n.id === a.id ? { ...n, ...brushBounds(n) } : n)),
+    });
   }
-  useEffect(
-    () => () => {
-      const a = active.current;
-      if (a) changeRef.current(a.map);
-    },
-    [],
-  );
+  function finish() {
+    commit();
+    setPreview([]);
+  }
+  useEffect(() => commit, []);
   const point = (e: React.PointerEvent<SVGRectElement>) => {
     const matrix = e.currentTarget.ownerSVGElement!.getScreenCTM()!;
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
@@ -264,7 +415,7 @@ export function ForestBrushInput({
     if (updated.brush.length > 30000) return;
     a.map = {
       ...a.map,
-      nodes: a.map.nodes.map((n) => (n.id === a.id ? { ...updated, ...brushBounds(updated) } : n)),
+      nodes: a.map.nodes.map((n) => (n.id === a.id ? updated : n)),
     };
     a.last = p;
     a.preview.push(...strokes);
@@ -283,15 +434,8 @@ export function ForestBrushInput({
           let next = map,
             id = selected;
           const chosen = map.nodes.find((n) => n.id === selected);
-          const kind =
-            mode === "forest"
-              ? "Forest"
-              : mode === "clearing"
-                ? "Clearing"
-                : mode === "lake"
-                  ? "Lake"
-                  : "Mountain";
-          if (mode === "erase") {
+          const kind = mode === "erase" ? undefined : terrainKinds[mode];
+          if (!kind) {
             if (!chosen?.brush) return;
           } else if (chosen?.kind === kind && chosen.brush) {
             id = chosen.id;
@@ -310,10 +454,21 @@ export function ForestBrushInput({
                 : undefined;
             if (mode === "clearing" && !parent) return;
             id = crypto.randomUUID();
+            const baseName =
+              kind === "Field"
+                ? t("mapField")
+                : kind === "Shrubs"
+                  ? t("mapShrubs")
+                  : "New " + kind.toLowerCase();
+            let name = baseName;
+            if (kind === "Field" || kind === "Shrubs") {
+              const names = new Set(map.nodes.map((n) => n.name));
+              for (let i = 2; names.has(name); i++) name = baseName + " " + i;
+            }
             const n: MapNode = {
               id,
               placeId: id,
-              name: "New " + kind.toLowerCase(),
+              name,
               kind,
               x: p.x / 8,
               y: p.y / 6,
@@ -357,19 +512,7 @@ export function ForestBrushInput({
                 `M${s.x - s.radius} ${s.y}a${s.radius} ${s.radius} 0 1 0 ${s.radius * 2} 0a${s.radius} ${s.radius} 0 1 0 ${-s.radius * 2} 0`,
             )
             .join(" ")}
-          fill={
-            mode === "erase"
-              ? "#fcfcf9"
-              : mode === "lake"
-                ? "#aacfdc"
-                : mode === "forest"
-                  ? "#93aa7c"
-                  : mode === "peak"
-                    ? "#f5f5f0"
-                    : mode === "mid"
-                      ? "#777e7d"
-                      : "#b4b3a9"
-          }
+          fill={brushColors[mode]}
           opacity=".65"
           pointerEvents="none"
         />

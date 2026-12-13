@@ -16,6 +16,7 @@ export function RouteDrawing({
   onChange,
   label,
   settlement = false,
+  illustrated = false,
   controlsHost,
   movableEndpoints,
   onMoveEndpoint,
@@ -31,6 +32,7 @@ export function RouteDrawing({
   onChange: (p: ShapePoint[]) => void;
   label: string;
   settlement?: boolean;
+  illustrated?: boolean;
   controlsHost?: SVGGElement | null;
   movableEndpoints?: readonly [boolean, boolean];
   onMoveEndpoint?: (end: 0 | 1, point: XY) => void;
@@ -382,33 +384,37 @@ export function RouteDrawing({
           });
         }}
       />
-      <path
-        d={openRoutePath(points)}
-        fill="none"
-        stroke={color}
-        strokeWidth={
-          settlement
-            ? type === "road"
-              ? active
-                ? 11
-                : 9
+      {illustrated && !active && (type === "road" || type === "path") ? (
+        <WoodlandRoad d={openRoutePath(points)} type={type} />
+      ) : (
+        <path
+          d={openRoutePath(points)}
+          fill="none"
+          stroke={color}
+          strokeWidth={
+            settlement
+              ? type === "road"
+                ? active
+                  ? 11
+                  : 9
+                : active
+                  ? 5
+                  : 3
               : active
-                ? 5
-                : 3
-            : active
-              ? 4
-              : type === "road" || type === "bridge"
-                ? 3
-                : 2
-        }
-        strokeDasharray={
-          (!settlement || type !== "path") && ["path", "ferry", "boat"].includes(type)
-            ? "7 5"
-            : undefined
-        }
-        strokeLinecap="round"
-        style={{ pointerEvents: "none" }}
-      />
+                ? 4
+                : type === "road" || type === "bridge"
+                  ? 3
+                  : 2
+          }
+          strokeDasharray={
+            (!settlement || type !== "path") && ["path", "ferry", "boat"].includes(type)
+              ? "7 5"
+              : undefined
+          }
+          strokeLinecap="round"
+          style={{ pointerEvents: "none" }}
+        />
+      )}
       {active && controlsHost ? createPortal(controls, controlsHost) : controls}
       {menu && (
         <Menu
@@ -419,6 +425,23 @@ export function RouteDrawing({
           items={routeMenuItems(menu)}
         />
       )}
+    </g>
+  );
+}
+
+export function WoodlandRoad({ d, type }: { d: string; type: "road" | "path" }) {
+  const road = type === "road";
+  return (
+    <g fill="none" pointerEvents="none" strokeLinecap="round" strokeLinejoin="round">
+      <path d={d} stroke="#ac8961" strokeOpacity=".22" strokeWidth={road ? 13 : 7} />
+      <path
+        d={d}
+        stroke="#84603b"
+        strokeOpacity=".87"
+        strokeWidth={road ? 6.5 : 2}
+        strokeDasharray={road ? undefined : "5 4"}
+      />
+      {road && <path d={d} stroke="#dbc6a0" strokeWidth="4.6" />}
     </g>
   );
 }

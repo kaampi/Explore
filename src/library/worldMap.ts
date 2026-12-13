@@ -19,6 +19,13 @@ export const DistanceScaleSchema = z.object({
   unit: z.string().min(1).max(30),
   kmPerUnit: z.number().positive(),
 });
+const ShapePointSchema = z.object({
+  mode: z.enum(["corner", "smooth", "free"]).optional(),
+  x: z.number().finite(),
+  y: z.number().finite(),
+  incoming: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
+  outgoing: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
+});
 export const WorldMapSchema = z
   .object({
     distanceScale: DistanceScaleSchema.optional(),
@@ -101,19 +108,13 @@ export const WorldMapSchema = z
         kind: z.string(),
         distanceScale: DistanceScaleSchema.optional(),
         minutesPerCell: z.number().positive().optional(),
-        shape: z
-          .array(
-            z.object({
-              mode: z.enum(["corner", "smooth", "free"]).optional(),
-              x: z.number().finite(),
-              y: z.number().finite(),
-              incoming: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
-              outgoing: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
-            }),
-          )
-          .min(3)
-          .max(200)
-          .optional(),
+        shape: z.array(ShapePointSchema).min(3).max(200).optional(),
+        brushContours: z.array(z.array(ShapePointSchema).min(3)).optional(),
+        crop: z.enum(["grain", "greens", "ploughed"]).optional(),
+        rowAngle: z.number().min(0).max(180).optional(),
+        treeStyle: z.enum(["pine", "broadleaf"]).optional(),
+        treeDensity: z.number().min(0.1).max(2).optional(),
+        treeSeed: z.number().int().nonnegative().optional(),
         images: z.array(z.string()).optional(),
         intro: z.string().optional(),
         instructions: z.string().optional(),
@@ -159,19 +160,7 @@ export const WorldMapSchema = z
         manualTime: z.boolean().optional(),
         speedKmh: z.number().positive().optional(),
         type: z.enum(["road", "path", "bridge", "ferry", "boat"]).optional(),
-        geometry: z
-          .array(
-            z.object({
-              mode: z.enum(["corner", "smooth", "free"]).optional(),
-              x: z.number().finite(),
-              y: z.number().finite(),
-              incoming: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
-              outgoing: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
-            }),
-          )
-          .min(2)
-          .max(200)
-          .optional(),
+        geometry: z.array(ShapePointSchema).min(2).max(200).optional(),
         fromAnchor: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
         toAnchor: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
         id: z.string(),

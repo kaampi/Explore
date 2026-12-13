@@ -18,13 +18,15 @@ const Terrain = memo(function Terrain({ node, parent }: { node: MapNode; parent?
     node.color ??
     (water
       ? "#aacfdc"
-      : kind === "forest" || kind === "dense woodland"
+      : kind === "forest" || kind === "shrubs" || kind === "dense woodland"
         ? "#ccd9bd"
-        : kind === "mountain"
-          ? "#d8d6cf"
-          : kind === "marsh"
-            ? "#b7cfc0"
-            : "#e8dfc4");
+        : kind === "field"
+          ? "#d4b674"
+          : kind === "mountain"
+            ? "#d8d6cf"
+            : kind === "marsh"
+              ? "#b7cfc0"
+              : "#e8dfc4");
   return (
     <g>
       {parent && (

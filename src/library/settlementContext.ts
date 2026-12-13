@@ -34,6 +34,8 @@ export function settlementWorldContext(map: WorldMap, settlementId: string) {
       !n.isJunction &&
       [
         "forest",
+        "shrubs",
+        "field",
         "lake",
         "river",
         "sea",
