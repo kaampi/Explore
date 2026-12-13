@@ -10,6 +10,8 @@ import { rectanglePoints, shapePath } from "../../library/mapShapes";
 import { smoothBrushPath } from "../../library/forestBrush";
 import { openRoutePath, routePoints } from "../../library/mapRoutes";
 import { settlementWorldContext } from "../../library/settlementContext";
+import { BrushTerrain, forestRoads, woodlandPaper } from "../studio/ForestBrush";
+import { WoodlandRoad } from "../studio/RouteDrawing";
 import { BuildingSymbol, SettlementOverview } from "../studio/SettlementArtwork";
 import { SettlementWorldContext } from "../studio/SettlementWorldContext";
 import { Modal } from "./Modal";
@@ -99,6 +101,8 @@ function MapSurface({
     : distanceScale
       ? { value: (distanceScale.value * 2) / zoom, unit: distanceScale.unit }
       : null;
+  const paper = woodlandPaper(model.nodes);
+  const corridors = paper.backgroundImage ? forestRoads(model.nodes, model.routes) : "";
   const byId = new Map(model.nodes.map((n) => [n.id, n])),
     places = model.nodes.filter((n) => !terrain(n) && !n.isJunction),
     detailed = expanded ? zoom >= 1.5 || places.length <= 160 : places.length <= 80;
@@ -112,6 +116,7 @@ function MapSurface({
     <svg
       ref={surface}
       className="play-map__surface"
+      style={{ backgroundColor: mapBackgroundColor(model.map, model.level), ...paper }}
       viewBox="0 0 800 600"
       role={expanded ? "group" : "img"}
       aria-label={`${model.name} — known places`}
@@ -139,7 +144,11 @@ function MapSurface({
         drag.current = null;
       }}
     >
-      <rect width="800" height="600" fill={mapBackgroundColor(model.map, model.level)} />
+      <rect
+        width="800"
+        height="600"
+        fill={paper.backgroundImage ? "transparent" : mapBackgroundColor(model.map, model.level)}
+      />
       <g
         transform={`translate(${400 + pan.x} ${300 + pan.y}) scale(${zoom}) translate(${-centre.x} ${-centre.y})`}
       >
@@ -154,13 +163,36 @@ function MapSurface({
                 Number(/lake|river|sea|ocean/i.test(a.kind)) -
                 Number(/lake|river|sea|ocean/i.test(b.kind)),
             )
-            .map((n) => (
-              <Outline key={n.id} node={n} />
-            ))}
+            .map((n) => {
+              if (n.brush && n.kind === "Forest" && n.treeStyle === "broadleaf")
+                return (
+                  <BrushTerrain
+                    key={n.id}
+                    node={n}
+                    detailScale={expanded ? zoom : 0.7}
+                    corridors={corridors}
+                    clearings={model.nodes.filter(
+                      (c) => c.parentId === n.id && c.kind === "Clearing" && c.brush,
+                    )}
+                    mountains={model.nodes.filter((m) => m.kind === "Mountain" && m.brush)}
+                  />
+                );
+              if (
+                n.kind === "Clearing" &&
+                n.brush &&
+                byId.get(n.parentId ?? "")?.treeStyle === "broadleaf"
+              )
+                return null;
+              return <Outline key={n.id} node={n} />;
+            })}
           {!floor &&
             model.routes.map((r) => {
               const a = byId.get(r.from)!,
                 b = byId.get(r.to)!;
+              if (paper.backgroundImage && (r.type === "road" || r.type === "path"))
+                return (
+                  <WoodlandRoad key={r.id} d={openRoutePath(routePoints(r, a, b))} type={r.type} />
+                );
               return (
                 <path
                   key={r.id}

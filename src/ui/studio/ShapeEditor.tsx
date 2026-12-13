@@ -27,26 +27,30 @@ export function ShapeEditor({
   node: MapNode;
   active: boolean;
   onChange: (points: ShapePoint[]) => void;
-  onStart: (p: XY) => void;
-  onFinish: (p: XY) => void;
+  onStart?: (p: XY) => void;
+  onFinish?: (p: XY) => void;
   pending: boolean;
   movable: boolean;
-  onSelect: () => void;
-  onMove: (x: number, y: number) => void;
+  onSelect?: () => void;
+  onMove?: (x: number, y: number) => void;
 }) {
   const root = useRef<SVGGElement>(null);
   const points = node.shape ?? rectanglePoints();
+  const terrain = Boolean(node.brush);
+  const size = (terrain ? 10 : 6) * controlScale;
   const [chosen, setChosen] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ at: XY; edge: number; t: number; nodeIndex?: number } | null>(
     null,
   );
   const drag = useRef<{ index: number; part: "point" | "incoming" | "outgoing" } | null>(null);
   const moving = useRef<XY | null>(null);
-  const position = (p: XY) => nodePosition(node, p);
+  const position = (p: XY) => (terrain ? { x: p.x * 800, y: p.y * 600 } : nodePosition(node, p));
   function local(e: { clientX: number; clientY: number }, svg: SVGSVGElement): XY {
     const matrix = svg.getScreenCTM();
     if (!matrix) return { x: 0, y: 0 };
     const raw = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
+    if (terrain)
+      return { x: Math.min(1, Math.max(0, raw.x / 800)), y: Math.min(1, Math.max(0, raw.y / 600)) };
     const p = rotatePoint(raw, { x: node.x * 8, y: node.y * 6 }, -(node.rotation ?? 0));
     return {
       x: (p.x / 8 - node.x) / (node.width ?? 15) + 0.5,
@@ -93,13 +97,22 @@ export function ShapeEditor({
           setChosen(at.edge + 1);
         },
       },
-      {
-        label: pending ? "Finish connection here" : "Start connection here",
-        onSelect: () => {
-          const p = curvePoint(points[at.edge]!, points[(at.edge + 1) % points.length]!, at.t);
-          pending ? onFinish(p) : onStart(p);
-        },
-      },
+      ...(onStart && onFinish
+        ? [
+            {
+              label: pending ? "Finish connection here" : "Start connection here",
+              onSelect: () => {
+                const p = curvePoint(
+                  points[at.edge]!,
+                  points[(at.edge + 1) % points.length]!,
+                  at.t,
+                );
+                if (pending) onFinish(p);
+                else onStart(p);
+              },
+            },
+          ]
+        : []),
     ];
   }
   function changeMode(mode: "corner" | "smooth" | "free", index = chosen) {
@@ -119,14 +132,24 @@ export function ShapeEditor({
     onChange(next);
   }
   return (
-    <g ref={root}>
+    <g ref={root} data-terrain-contour={terrain ? node.id : undefined}>
+      {terrain && (
+        <path
+          d={shapePath(points, position)}
+          fill="none"
+          stroke="#98502a"
+          strokeWidth="1.6"
+          vectorEffect="non-scaling-stroke"
+          pointerEvents="none"
+        />
+      )}
       <path
         d={shapePath(points, position)}
-        clipPath={node.isArea ? "url(#area-clip-" + node.id + ")" : undefined}
-        fill={node.isArea ? "transparent" : "none"}
+        clipPath={node.isArea && !terrain ? "url(#area-clip-" + node.id + ")" : undefined}
+        fill={node.isArea && !terrain ? "transparent" : "none"}
         stroke="transparent"
         strokeWidth="14"
-        style={{ pointerEvents: node.isArea ? "all" : "stroke", touchAction: "none" }}
+        style={{ pointerEvents: node.isArea && !terrain ? "all" : "stroke", touchAction: "none" }}
         onPointerDown={(e) => {
           if (e.button !== 0 || pending || !movable) return;
           const p = local(e, e.currentTarget.ownerSVGElement!);
@@ -144,7 +167,7 @@ export function ShapeEditor({
             { x: 0, y: 0 },
             node.rotation ?? 0,
           );
-          onMove(node.x + delta.x / 8, node.y + delta.y / 6);
+          onMove?.(node.x + delta.x / 8, node.y + delta.y / 6);
         }}
         onPointerUp={() => {
           moving.current = null;
@@ -163,13 +186,13 @@ export function ShapeEditor({
         }}
         onClick={(e) => {
           if (!pending) {
-            onSelect();
+            onSelect?.();
             return;
           }
           e.stopPropagation();
           const p = local(e, e.currentTarget.ownerSVGElement!),
             hit = nearest(p);
-          onFinish(curvePoint(points[hit.edge]!, points[(hit.edge + 1) % points.length]!, hit.t));
+          onFinish?.(curvePoint(points[hit.edge]!, points[(hit.edge + 1) % points.length]!, hit.t));
         }}
       />
       {active &&
@@ -241,10 +264,11 @@ export function ShapeEditor({
                   setChosen(i);
                   setMenu({ at: { x: e.clientX, y: e.clientY }, edge: i, t: 0, nodeIndex: i });
                 }}
-                x={at.x - 3 * controlScale}
-                y={at.y - 3 * controlScale}
-                width={6 * controlScale}
-                height={6 * controlScale}
+                x={at.x - size / 2}
+                y={at.y - size / 2}
+                width={size}
+                height={size}
+                rx={terrain ? size / 2 : 0}
                 vectorEffect="non-scaling-stroke"
                 strokeWidth=".75"
                 fill={chosen === i ? "#a85836" : "white"}

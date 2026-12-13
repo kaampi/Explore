@@ -1,4 +1,6 @@
-import { useTranslate } from "../i18n/LanguageProvider";
+import { createPortal } from "react-dom";
+import { messengerMap } from "@library/examples/messengerMap";
+import { useLanguageControls, useTranslate } from "../i18n/LanguageProvider";
 import { AuthorThemePicker } from "../themes/AuthorThemePicker";
 import type { PlayTheme } from "../themes/theme";
 import { InteriorEditor } from "./InteriorEditor";
@@ -19,10 +21,10 @@ import { RouteSketchInput } from "./RouteSketchInput";
 import { PlaceBlueprintStudio } from "./PlaceBlueprintStudio";
 import { Modal } from "../components/Modal";
 import { instantiateBlueprint } from "@library/placeBlueprint";
-import { brushPath, smoothBrushPath } from "@library/forestBrush";
+import { brushPath, smoothBrushPath, editableContours, editContours } from "@library/forestBrush";
 import type { TerrainBrushMode } from "./ForestBrush";
 import { mapLabelIds } from "./mapDetail";
-import { BrushTerrain, ForestBrushInput } from "./ForestBrush";
+import { BrushTerrain, ForestBrushInput, forestRoads, woodlandPaper } from "./ForestBrush";
 import { Menu, type MenuItem } from "../components/Menu";
 import { MapToolIcon } from "./MapToolIcon";
 import { attachRoadJunction } from "@library/mapJunctions";
@@ -40,7 +42,7 @@ import { ShapeEditor, nodePosition } from "./ShapeEditor";
 import { rectanglePoints, shapePath, splitEdge, type XY } from "@library/mapShapes";
 import { applyMapScale, rescaleTravelTimes } from "@library/mapTravel";
 import { generateMap, type MapType } from "@library/mapGenerator";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { IndexedDBRepository } from "@persistence/IndexedDBRepository";
 import {
   newPlaceTemplate,
@@ -65,6 +67,8 @@ export function WorldMapStudio({
   saveRef?: { current: (() => Promise<boolean>) | null };
 }) {
   const t = useTranslate();
+  const language = useLanguageControls()?.language ?? "en";
+  const [woodsLayer, setWoodsLayer] = useState<SVGGElement | null>(null);
   const [settlementDraft, setSettlementDraft] = useState<{
       x: number;
       y: number;
@@ -395,6 +399,20 @@ export function WorldMapStudio({
           )),
     )
     .sort((a, b) => Number(Boolean(a.isArea)) - Number(Boolean(b.isArea)));
+  const woodland =
+    node?.brush && (node.kind === "Forest" || node.kind === "Clearing") && visible.includes(node)
+      ? node
+      : undefined;
+  const paintingWoodland = woodland && brushMode === woodland.kind.toLowerCase();
+  const editingWoodland = shapeEditing || paintingWoodland ? woodland : undefined;
+  const contours = useMemo(
+    () => (editingWoodland ? editableContours(editingWoodland) : []),
+    [editingWoodland],
+  );
+  const corridors = visible.some((n) => n.brush && n.kind === "Forest")
+    ? forestRoads(visible, map.routes)
+    : "";
+  const paper = woodlandPaper(visible);
   const selectedRoute = map.routes.find((r) => r.id === routeSelected),
     routeFrom = map.nodes.find((n) => n.id === selectedRoute?.from),
     routeTo = map.nodes.find((n) => n.id === selectedRoute?.to);
@@ -1398,6 +1416,19 @@ export function WorldMapStudio({
             <button type="button" onClick={() => placeSettlementPiece("settlement")}>
               ＋ Settlement
             </button>
+            {!level && !map.nodes.length && (
+              <button
+                type="button"
+                onClick={() => {
+                  const sample = messengerMap(language);
+                  update({ ...map, ...sample });
+                  activateTool("nodes");
+                  selectPlace(sample.nodes[0]!.id);
+                }}
+              >
+                {t("mapMessenger")}
+              </button>
+            )}
             <span>
               Right-click the map → Build settlement here… Place its location, then build streets
               and houses inside.
@@ -1572,6 +1603,49 @@ export function WorldMapStudio({
               />
             )}
             <div style={playerPreview || interiorBuilding ? { display: "none" } : undefined}>
+              {woodland && !sketchMode && !panMode && tool === "move" && (
+                <div className="settlement-tools">
+                  <button
+                    type="button"
+                    aria-pressed={!!editingWoodland}
+                    onClick={() => activateTool(editingWoodland ? "move" : "nodes")}
+                  >
+                    {editingWoodland ? t("mapFinishEdge") : t("mapEditEdge")}
+                  </button>
+                  {woodland.kind === "Forest" && (
+                    <>
+                      <select
+                        aria-label={t("mapTreeType")}
+                        value={woodland.treeStyle ?? "pine"}
+                        onChange={(e) =>
+                          patch({ treeStyle: e.target.value === "pine" ? "pine" : "broadleaf" })
+                        }
+                      >
+                        <option value="pine">{t("mapConifers")}</option>
+                        <option value="broadleaf">{t("mapBroadleaf")}</option>
+                      </select>
+                      <label>
+                        {t("mapTreeDensity")}{" "}
+                        <input
+                          type="range"
+                          min="10"
+                          max="200"
+                          step="5"
+                          value={Math.round(100 * (woodland.treeDensity ?? 1))}
+                          onChange={(e) => patch({ treeDensity: Number(e.target.value) / 100 })}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => patch({ treeSeed: (woodland.treeSeed ?? 0) + 1 })}
+                      >
+                        {t("mapVaryTrees")}
+                      </button>
+                    </>
+                  )}
+                  {editingWoodland && <span>{t("mapEdgeHelp")}</span>}
+                </div>
+              )}
               {node?.kind === "Mountain" && node.brush && (
                 <div className="world-map__toolbar">
                   <button
@@ -1877,7 +1951,8 @@ export function WorldMapStudio({
                           width: `${zoom * 100}%`,
                           maxWidth: "none",
                           maxHeight: "none",
-                          background: mapBackgroundColor(map, level),
+                          backgroundColor: mapBackgroundColor(map, level),
+                          ...paper,
                         }}
                         aria-label="Places and routes"
                         onContextMenu={(e) => {
@@ -2132,6 +2207,7 @@ export function WorldMapStudio({
                             setCrossingSelected("");
                           }}
                         />
+                        <g ref={setWoodsLayer} />
                         {map.routes.map((r) => {
                           const a = visible.find((n) => n.id === r.from),
                             b = visible.find((n) => n.id === r.to);
@@ -2141,6 +2217,7 @@ export function WorldMapStudio({
                           return (
                             <g key={r.id}>
                               <RouteDrawing
+                                illustrated={!!paper.backgroundImage}
                                 {...(mapType === "world"
                                   ? {
                                       onPlaceSettlement: (point: XY) =>
@@ -2213,6 +2290,7 @@ export function WorldMapStudio({
                                 }}
                               />
                               <text
+                                className={paper.backgroundImage ? "woodland-label" : undefined}
                                 visibility={
                                   (mapType === "settlement" || detailScale < 0.8) &&
                                   routeSelected !== r.id
@@ -2233,7 +2311,7 @@ export function WorldMapStudio({
                                 fontSize="12"
                                 style={{ pointerEvents: "none" }}
                               >
-                                {r.bothWays ? "↔" : "→"} {r.duration}
+                                {r.bothWays ? "↔" : "→"} {mapDuration(r.duration, language)}
                               </text>
                             </g>
                           );
@@ -2365,19 +2443,23 @@ export function WorldMapStudio({
                                   selected={n.id === selected}
                                 />
                               ) : n.brush ? (
-                                <BrushTerrain
-                                  mountains={visible.filter(
-                                    (m) => m.kind === "Mountain" && m.brush,
-                                  )}
-                                  detailScale={detailScale}
-                                  node={n}
-                                  {...(n.parentId && map.nodes.find((p) => p.id === n.parentId)
-                                    ? { parent: map.nodes.find((p) => p.id === n.parentId)! }
-                                    : {})}
-                                  clearings={visible.filter(
-                                    (c) => c.parentId === n.id && c.kind === "Clearing" && c.brush,
-                                  )}
-                                />
+                                <TerrainLayer host={woodsLayer} node={n} mask={landMask(n)}>
+                                  <BrushTerrain
+                                    corridors={corridors}
+                                    mountains={visible.filter(
+                                      (m) => m.kind === "Mountain" && m.brush,
+                                    )}
+                                    detailScale={detailScale}
+                                    node={n}
+                                    {...(n.parentId && map.nodes.find((p) => p.id === n.parentId)
+                                      ? { parent: map.nodes.find((p) => p.id === n.parentId)! }
+                                      : {})}
+                                    clearings={visible.filter(
+                                      (c) =>
+                                        c.parentId === n.id && c.kind === "Clearing" && c.brush,
+                                    )}
+                                  />
+                                </TerrainLayer>
                               ) : (
                                 <path
                                   d={shapePath(n.shape ?? rectanglePoints(), (p) =>
@@ -2473,6 +2555,7 @@ export function WorldMapStudio({
                               )}
                               {showNames && labelIds.has(n.id) && (
                                 <text
+                                  className={paper.backgroundImage ? "woodland-label" : undefined}
                                   style={{ pointerEvents: "none" }}
                                   x={n.x * 8}
                                   y={
@@ -2946,6 +3029,23 @@ export function WorldMapStudio({
                             onSelect={setSelected}
                           />
                         )}
+                        {editingWoodland &&
+                          contours.map((shape, index) => (
+                            <ShapeEditor
+                              key={editingWoodland.id + "-" + index}
+                              node={{ ...editingWoodland, shape }}
+                              controlScale={controlScale}
+                              active
+                              movable={false}
+                              pending={false}
+                              onChange={(next) => {
+                                const rings = contours.map((ring, i) =>
+                                  i === index ? next : ring,
+                                );
+                                patch(editContours(editingWoodland, rings));
+                              }}
+                            />
+                          ))}
                         {settlementPlacement && (
                           <SettlementPlacement
                             piece={settlementPlacement}
@@ -3841,4 +3941,31 @@ export function WorldMapStudio({
       )}
     </section>
   );
+}
+
+// Keep roads clickable across painted woods. Events bubble to the place in the React tree.
+function TerrainLayer({
+  host,
+  node,
+  mask,
+  children,
+}: {
+  host: SVGGElement | null;
+  node: MapNode;
+  mask: string | undefined;
+  children: React.ReactNode;
+}) {
+  if (!host || (node.kind !== "Forest" && node.kind !== "Clearing")) return children;
+  return createPortal(
+    <g mask={mask} style={{ cursor: "pointer" }}>
+      {children}
+    </g>,
+    host,
+  );
+}
+
+function mapDuration(duration: string, language: string) {
+  const match = duration.match(/^(\d+(?:\.\d+)?) (minutes?|hours?)$/);
+  if (!match || language === "en") return duration;
+  return Number(match[1]).toLocaleString(language) + (match[2]!.startsWith("h") ? " h" : " min");
 }

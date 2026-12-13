@@ -1363,3 +1363,13 @@
     flex-basis: 100%;
   }
 }
+
+.world-map__canvas .woodland-label {
+  paint-order: stroke;
+  stroke: var(--map-paper);
+  stroke-linejoin: round;
+  stroke-width: 4px;
+  fill: var(--map-ink);
+  font-family: Georgia, serif;
+  font-weight: 600;
+}

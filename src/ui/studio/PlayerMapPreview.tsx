@@ -1,6 +1,8 @@
 import { mapBackgroundColor } from "../../library/worldMap";
 import { SettlementOverview, BuildingSymbol, hasStandaloneSymbol } from "./SettlementArtwork";
-import { BrushTerrain } from "./ForestBrush";
+import { BrushTerrain, forestRoads, woodlandPaper } from "./ForestBrush";
+import { WoodlandRoad } from "./RouteDrawing";
+import { mapLabelIds } from "./mapDetail";
 import { useState } from "react";
 import type { WorldMap } from "@library/worldMap";
 import { knownMapNodes } from "@library/mapVisibility";
@@ -15,6 +17,12 @@ export function PlayerMapPreview({ map, level }: { map: WorldMap; level: string 
         (n.parentId ?? "") === level ||
         (n.isArea && known.some((p) => p.id === n.parentId && (p.parentId ?? "") === level)),
     );
+  const paper = woodlandPaper(nodes);
+  const labels = mapLabelIds(nodes, 1, "");
+  const corridors = forestRoads(
+    nodes,
+    map.routes.filter((r) => r.access !== "hidden"),
+  );
   return (
     <section className="world-map__workspace">
       <div className="world-map__canvas-heading">
@@ -24,22 +32,28 @@ export function PlayerMapPreview({ map, level }: { map: WorldMap; level: string 
       <svg
         viewBox="0 0 800 600"
         className="world-map__canvas"
-        style={{ background: mapBackgroundColor(map, level) }}
+        style={{ backgroundColor: mapBackgroundColor(map, level), ...paper }}
         role="img"
         aria-label="Map showing only discovered places"
       >
         {map.routes.map((r) => {
           const a = nodes.find((n) => n.id === r.from),
             b = nodes.find((n) => n.id === r.to);
-          return a && b && r.access !== "hidden" ? (
+          if (!a || !b || r.access === "hidden") return null;
+          if (paper.backgroundImage && (r.type === "path" || r.type === "road"))
+            return (
+              <WoodlandRoad key={r.id} d={openRoutePath(routePoints(r, a, b))} type={r.type} />
+            );
+          return (
             <path
               key={r.id}
               d={openRoutePath(routePoints(r, a, b))}
+              strokeDasharray={r.type === "path" ? "7 5" : undefined}
               stroke="#627068"
               fill="none"
               strokeWidth="2"
             />
-          ) : null;
+          );
         })}
         {nodes.map((n) => (
           <g key={n.id}>
@@ -52,6 +66,7 @@ export function PlayerMapPreview({ map, level }: { map: WorldMap; level: string 
               />
             ) : n.brush ? (
               <BrushTerrain
+                corridors={corridors}
                 mountains={nodes.filter((m) => m.kind === "Mountain" && m.brush)}
                 node={n}
                 {...(n.parentId && map.nodes.find((p) => p.id === n.parentId)
@@ -82,14 +97,17 @@ export function PlayerMapPreview({ map, level }: { map: WorldMap; level: string 
                 !
               </text>
             )}
-            <text
-              x={n.x * 8}
-              y={n.y * 6 + (n.settlementMarker ? 26 : n.kind === "Point of Interest" ? 25 : 5)}
-              textAnchor="middle"
-              fontSize="13"
-            >
-              {n.name}
-            </text>
+            {(!paper.backgroundImage || labels.has(n.id)) && (
+              <text
+                className={paper.backgroundImage ? "woodland-label" : undefined}
+                x={n.x * 8}
+                y={n.y * 6 + (n.settlementMarker ? 26 : n.kind === "Point of Interest" ? 25 : 5)}
+                textAnchor="middle"
+                fontSize="13"
+              >
+                {n.name}
+              </text>
+            )}
           </g>
         ))}
       </svg>
