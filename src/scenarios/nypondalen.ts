@@ -1,6 +1,7 @@
 import { InteractionSchema } from "../game/EncounterSchema";
 import { adventureMapPlaces } from "../library/adventureMap";
 import { emptyCampaignPlayer, newRealmTemplate } from "../library/LibrarySchema";
+import { sceneRoutes } from "../library/sceneRoutes";
 import { WorldMapSchema } from "../library/worldMap";
 import { scaffoldFromWorld } from "../library/worldScaffold";
 import type { IndexedDBRepository } from "../persistence/IndexedDBRepository";
@@ -130,20 +131,13 @@ export function nypondalen() {
   const scene = (node: string) => campaign.scenes.find((s) => s.mapNodeId === node)!;
   campaign.startSceneId = scene(fork).id;
   campaign.goal = { title: "Ta dig till Stadsporten.", requiresFlags: [arrived] };
-  const labels = new Map([
+  const labels = new Map<string, string>([
     [road, "Ta landsvägen till Stadsporten"],
     [trail, "Följ skogsstigen till vagnen"],
     [last, "Fortsätt till Stadsporten"],
   ]);
   for (const link of campaign.sceneLinks) {
-    const route = map.routes.find((r) => {
-      const a = scene(r.from).id;
-      const b = scene(r.to).id;
-      return (
-        (a === link.fromSceneId && b === link.toSceneId) ||
-        (r.bothWays && b === link.fromSceneId && a === link.toSceneId)
-      );
-    })!;
+    const { route } = sceneRoutes(link, campaign.scenes, map)[0]!;
     link.mapRouteId = route.id;
     delete link.minutes;
     link.label = link.toSceneId === scene(fork).id ? "Vänd till Vägskälet" : labels.get(route.id)!;
