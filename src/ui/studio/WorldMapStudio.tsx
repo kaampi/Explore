@@ -1,3 +1,5 @@
+import type { LandscapeData } from "@library/landscape";
+import { Landscape, LandscapeInput, LandscapeTools, type LandscapeTool } from "./Landscape";
 import type { MapVisit } from "./mapVisit";
 import { useTranslate } from "../i18n/LanguageProvider";
 import { AuthorThemePicker } from "../themes/AuthorThemePicker";
@@ -146,6 +148,9 @@ export function WorldMapStudio({
   const pan = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const [brushMode, setBrushMode] = useState<TerrainBrushMode | null>(null);
   const [brushRadius, setBrushRadius] = useState(45);
+  const [landTool, setLandTool] = useState<LandscapeTool | null>(null);
+  const [landSize, setLandSize] = useState(80);
+  const [caveSize, setCaveSize] = useState(72);
   const [sketchMode, setSketchMode] = useState<"road" | "path" | null>(null),
     [autoJunctions, setAutoJunctions] = useState(true);
   const [brushPanel, setBrushPanel] = useState(false);
@@ -256,6 +261,7 @@ export function WorldMapStudio({
     setPlacementTemplate(null);
     setSettlementPlacement(null);
     setSketchMode(null);
+    setLandTool(null);
     setBrushMode(null);
     setBrushPanel(false);
     setPanMode(mode === "pan");
@@ -513,6 +519,7 @@ export function WorldMapStudio({
   useEffect(() => {
     setSettlementPlacement(null);
     setSettlementBuilder(false);
+    setLandTool(null);
     setBrushMode(null);
     setRouteSelected("");
     setConnect("");
@@ -934,6 +941,14 @@ export function WorldMapStudio({
     (level ? map.nodes.find((n) => n.id === level)?.contentType : map.mapType) ??
     (level ? "settlement" : "world");
   const worldContext = mapType === "settlement" ? settlementWorldContext(map, level) : null;
+  const landscape = !level && mapType === "world" ? map.landscape : undefined;
+  const size = landTool === "cave" ? caveSize : landSize;
+  function paintLandscape(data: LandscapeData) {
+    // Painting must leave route times, barriers and authored places untouched.
+    setMap((current) => ({ ...current, landscape: data }));
+    setDirty(true);
+    setMessage("");
+  }
   function setMapType(type: MapType) {
     if (visible.length) {
       setMessage("Choose the type, then generate a replacement layout to apply its geometry.");
@@ -1447,6 +1462,21 @@ export function WorldMapStudio({
         )}
         {worldId && !playerPreview && mapType === "world" && (
           <div className="settlement-tools">
+            {!level && (
+              <button
+                type="button"
+                aria-pressed={!!landscape?.enabled}
+                onClick={() => {
+                  activateTool("move");
+                  paintLandscape({
+                    enabled: !landscape?.enabled,
+                    strokes: landscape?.strokes ?? [],
+                  });
+                }}
+              >
+                {t("landGrass")}
+              </button>
+            )}
             <button type="button" onClick={() => placeSettlementPiece("settlement")}>
               ＋ Settlement
             </button>
@@ -1455,6 +1485,19 @@ export function WorldMapStudio({
               and houses inside.
             </span>
           </div>
+        )}
+        {worldId && !playerPreview && landscape?.enabled && (
+          <LandscapeTools
+            data={landscape}
+            tool={landTool}
+            choose={(next) => {
+              activateTool("move");
+              setLandTool(next);
+            }}
+            onChange={paintLandscape}
+            size={size}
+            resize={landTool === "cave" ? setCaveSize : setLandSize}
+          />
         )}
         {worldId && !playerPreview && mapType === "settlement" && (
           <div className="settlement-tools" role="toolbar" aria-label="Settlement building tools">
@@ -1769,7 +1812,7 @@ export function WorldMapStudio({
                           aria-label={item.label}
                           aria-keyshortcuts={item.key.toLowerCase()}
                           aria-pressed={
-                            brushMode || sketchMode
+                            brushMode || sketchMode || landTool
                               ? false
                               : item.id === "pan"
                                 ? panMode
@@ -2166,6 +2209,7 @@ export function WorldMapStudio({
                             />
                           </pattern>
                         </defs>
+                        {landscape?.enabled && <Landscape data={landscape} />}
                         {worldContext && showWorldContext && (
                           <SettlementWorldContext context={worldContext} />
                         )}
@@ -2983,6 +3027,16 @@ export function WorldMapStudio({
                             type={sketchMode}
                             autoJunctions={autoJunctions}
                             onChange={update}
+                            onError={setMessage}
+                          />
+                        )}
+                        {landscape?.enabled && landTool && (
+                          <LandscapeInput
+                            key={landTool}
+                            data={landscape}
+                            tool={landTool}
+                            size={size}
+                            onChange={paintLandscape}
                             onError={setMessage}
                           />
                         )}

@@ -22,6 +22,45 @@ afterAll(async () => {
   await server?.close();
 });
 
+// The same viewport, zoom buttons and Chromium process for all three samples.
+// Report frame intervals for comparison, never gate CI on the speed of a shared runner.
+async function measure(map: Browser, label: string) {
+  const values = await map.evaluate(async (root: HTMLElement) => {
+    const viewport = root.querySelector<HTMLElement>(".world-map__viewport")!;
+    const zoom = (dir: string) =>
+      root.querySelector<HTMLButtonElement>(`[aria-label="Zoom ${dir}"]`)!;
+    const frame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
+    const start = await frame();
+    for (let i = 0; i < 6; i++) {
+      zoom("in").click();
+      await frame();
+    }
+    const enlarged = await frame();
+    viewport.scrollTo(0, 0);
+    for (let i = 1; i <= 20; i++) {
+      viewport.scrollTo(i * 5, i * 3);
+      await frame();
+    }
+    const moved = viewport.scrollLeft;
+    const end = await frame();
+    for (let i = 0; i < 6; i++) {
+      zoom("out").click();
+      await frame();
+    }
+    await frame();
+    viewport.scrollTo(0, 0);
+    const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
+    return {
+      moved,
+      zoomMs: Math.round((enlarged - start) / 7),
+      panMs: Math.round((end - enlarged) / 21),
+      heapMiB: memory && Math.round(memory.usedJSHeapSize / 1048576),
+    };
+  });
+  expect(values.moved).toBeGreaterThan(0);
+  console.log("Nypondalen", label, JSON.stringify(values));
+}
+
 it.skipIf(!chromium)(
   "Nypondalen: rename the wagon, test its scene and return to the same map position",
   async () => {
@@ -65,7 +104,88 @@ it.skipIf(!chromium)(
       await page.getByText("Nypondalen", { exact: true }).first().click();
       await button("Open Map Studio").click();
       const map = page.locator(".map-studio-window");
-      await map.locator('g[aria-label="Den övergivna vagnen"]').press("Enter");
+      const wagonNode = map.locator('g[aria-label="Den övergivna vagnen"]');
+      await wagonNode.waitFor();
+      const loadMap = () =>
+        page.evaluate(`(async () => {
+          ${setup}
+          const [campaign] = await repo.listCampaigns();
+          return (await repo.loadRealm(campaign.mapWorldId)).worldMap;
+        })()`);
+      const old = await loadMap();
+      expect(old.landscape).toBeUndefined();
+      await measure(map, "original");
+      const control = (name: string) => map.getByRole("button", { name, exact: true });
+      await control("Grassland").click();
+      const ready = map.locator('canvas.map-landscape[data-ready="true"]');
+      const fingerprint = () =>
+        ready.evaluate((c: HTMLCanvasElement) => {
+          const pixels = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+          let hash = 0;
+          for (let i = 0; i < pixels.length; i += 28) hash = (hash * 31 + pixels[i]!) | 0;
+          return hash;
+        });
+      const grass = await fingerprint();
+      expect(grass).not.toBe(0);
+      const brush = map.locator(".landscape-input");
+      const paint = async (label: string, x: number, y: number) => {
+        await control(label).click();
+        await brush.scrollIntoViewIfNeeded();
+        const box = await brush.boundingBox();
+        await brush.click({ position: { x: x * box.width, y: y * box.height } });
+        await ready.waitFor();
+      };
+      await paint("Raise ground", 0.55, 0.4);
+      const hill = await fingerprint();
+      expect(hill).not.toBe(grass);
+      await paint("Trees", 0.42, 0.5);
+      expect(await fingerprint()).not.toBe(hill);
+      await control("Undo last stroke").click();
+      expect(await fingerprint()).toBe(hill);
+      await paint("Cave", 0.55, 0.42);
+      await control("Painted trail").click();
+      const area = await brush.boundingBox();
+      await page.mouse.move(area.x + area.width * 0.55, area.y + area.height * 0.42);
+      await page.mouse.down();
+      await page.mouse.move(area.x + area.width * 0.45, area.y + area.height * 0.6, { steps: 8 });
+      await page.mouse.up();
+      await ready.waitFor();
+      const trees = async (label: string) => {
+        await brush.evaluate((el: SVGRectElement) => {
+          const canvas = el.ownerSVGElement!.querySelector("canvas")!;
+          const observer = new MutationObserver(() => {
+            if (canvas.dataset.ready !== "true") return;
+            performance.measure("paint", "strokeEnd");
+            observer.disconnect();
+          });
+          observer.observe(canvas, { attributes: true, attributeFilter: ["data-ready"] });
+          el.onpointerup = () => performance.mark("strokeEnd");
+        });
+        const bounds = await brush.boundingBox();
+        await brush.click({ position: { x: bounds.width * 0.38, y: bounds.height * 0.46 } });
+        const ms = await ready.evaluate(() => {
+          return performance.getEntriesByName("paint").at(-1)!.duration;
+        });
+        console.log("Nypondalen", label, "brushMs", Math.round(ms));
+        await control("Done").click();
+      };
+      await control("Trees").click();
+      await trees("light");
+      const picture = await fingerprint();
+      await measure(map, "light");
+      await control("Save map *").click();
+      await control("Save map").waitFor();
+      const painted = await loadMap();
+      expect(painted.routes).toEqual(old.routes);
+      expect(painted.nodes).toEqual(old.nodes);
+      expect(painted.landscape.strokes.map((s: { kind: string }) => s.kind)).toEqual([
+        "raise",
+        "cave",
+        "road",
+        "forest",
+      ]);
+      expect(painted.landscape.strokes[2].points.length).toBeGreaterThan(2);
+      await wagonNode.press("Enter");
       const name = map.locator(".world-map__inspector").getByLabel("Name", { exact: true });
       await name.fill("Den välta vagnen");
       const zoomIn = map.getByRole("button", { name: "Zoom in", exact: true });
@@ -111,9 +231,30 @@ it.skipIf(!chromium)(
       );
       const cards = saved.places.filter((p: { realmId: string }) => p.realmId === original.realmId);
       expect(cards).toHaveLength(2);
+      expect(await fingerprint()).toBe(picture);
+
+      // Stress the actual editor with rapid edits while previous tiles may still be rendering.
+      for (let i = 0; i < 5; i++) await control("Zoom out").click();
+      await control("Trees").click();
+      await brush.scrollIntoViewIfNeeded();
+      const field = await brush.boundingBox();
+      for (let row = 0; row < 8; row++) {
+        for (let column = 0; column < 12; column++) {
+          const x = field.x + (0.2 + column * 0.05) * field.width;
+          const y = field.y + (0.25 + row * 0.07) * field.height;
+          await page.mouse.click(x, y);
+        }
+      }
+      await ready.waitFor();
+      await trees("dense");
+      expect(await fingerprint()).not.toBe(picture);
+      await measure(map, "dense");
+      await control("Save map *").click();
+      await control("Save map").waitFor();
+      expect((await loadMap()).landscape.strokes).toHaveLength(101);
     } finally {
       await page.close();
     }
   },
-  90_000,
+  120_000,
 );

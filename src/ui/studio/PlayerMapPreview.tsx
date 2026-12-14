@@ -1,3 +1,4 @@
+import { Landscape } from "./Landscape";
 import { mapBackgroundColor } from "../../library/worldMap";
 import { SettlementOverview, BuildingSymbol, hasStandaloneSymbol } from "./SettlementArtwork";
 import { BrushTerrain } from "./ForestBrush";
@@ -28,6 +29,7 @@ export function PlayerMapPreview({ map, level }: { map: WorldMap; level: string 
         role="img"
         aria-label="Map showing only discovered places"
       >
+        {!level && map.landscape?.enabled && <Landscape data={map.landscape} />}
         {map.routes.map((r) => {
           const a = nodes.find((n) => n.id === r.from),
             b = nodes.find((n) => n.id === r.to);
