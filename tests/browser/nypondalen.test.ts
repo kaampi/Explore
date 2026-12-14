@@ -258,3 +258,56 @@ it.skipIf(!chromium)(
   },
   120_000,
 );
+
+it.skipIf(!chromium)(
+  "Nypondalen: edit a route binding, travel from the map and show the seal at the gate",
+  async () => {
+    const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      page.setDefaultTimeout(15_000);
+      const button = (name: string) => page.getByRole("button", { name, exact: true });
+      const at = async (place: string, time: string) => {
+        await page.locator(".play-top__place").filter({ hasText: place }).waitFor();
+        expect(await page.locator(".play-top__time").textContent()).toContain(time);
+      };
+      await page.goto(url);
+      await button("Build").click();
+      await page.getByRole("menuitem", { name: "Adventures", exact: true }).click();
+      await button("Nypondalen · Två vägar till Stadsporten").click();
+      await page.locator('[aria-label="Connections"]').click();
+      const trail = "Följ skogsstigen till vagnen";
+      await page.locator(".storyboard-connection-list button").filter({ hasText: trail }).click();
+      const route = page.getByLabel("Travel route", { exact: true });
+      const id = await route.inputValue();
+      expect(id).toBeTruthy();
+      expect(await route.locator("option:checked").textContent()).toContain("7 min");
+      await route.selectOption("");
+      await route.selectOption(id);
+      await page.locator('[aria-label="Test"]').click();
+      await button("Test this scene →").click();
+      await at("Vägskälet", "08:00");
+      await button("Show map").click();
+      const routes = page.locator("dialog[open] .play-scene__way");
+      await routes.first().waitFor();
+      expect(await routes.allTextContents()).toEqual([
+        "Ta landsvägen till Stadsporten12 min",
+        trail + "7 min",
+      ]);
+      await routes.filter({ hasText: trail }).click();
+      await at("Den övergivna vagnen", "08:07");
+      const ways = page.locator(".play-scene__way");
+      expect(await ways.allTextContents()).toContain("Vänd till Vägskälet7 min");
+      await page.getByRole("button", { name: /Undersök vagnen/ }).click();
+      await page.getByText(/Du hittar ett sigill/).first().waitFor();
+      await at("Den övergivna vagnen", "08:07");
+      await ways.filter({ hasText: "Fortsätt till Stadsporten" }).click();
+      await at("Stadsporten", "08:16");
+      await page.getByRole("button", { name: /Visa vakten sigillet/ }).click();
+      await page.getByText(/Vakten ropar på avlösning/).first().waitFor();
+      await at("Stadsporten", "08:16");
+    } finally {
+      await page.close();
+    }
+  },
+  90_000,
+);
