@@ -391,30 +391,120 @@ function paint(c,world,stage,night=false,layer='scene') {
       dot(u,v,any(.09,.26)*r,type[i%4===0?3:2],null,0,.85);
     }
   }
-  function fence(p,q) {
-    line([p,q],shade,3);line([p,q],'#785539',1.7);line([p,q],'#dda05f',.73);
-    const n=Math.ceil(dist(p,q)/10);
-    for(let i=0;i<=n;i++)dot(p[0]+(q[0]-p[0])*i/n,p[1]+(q[1]-p[1])*i/n,1.1,'#c09052',ink,.65);
+  // All yard coordinates are relative to the centre of this lot.
+  function yard(b) {
+    const w=b.w/2,h=b.h/2,front=h-b.setback,back=front-b.house.h;
+    const {phase}=b, fresh=phase===1, aged=phase===2;
+    const treeRandom=rand;
+    const coal='#2e2925';
+    function distance(x,y) {
+      const main=Math.hypot(Math.max(0,Math.abs(x)-b.house.w/2),Math.max(0,back-y,y-front));
+      if(!b.wing)return main;
+      const wing=Math.hypot(Math.max(0,Math.abs(x-b.house.w*.12)-b.house.w*.21),Math.max(0,-h+2-y,y-back));
+      return Math.min(main,wing);
+    }
+    // Clip the ground cover to the property line.
+    c.save();c.beginPath();c.rect(-w,-h,b.w,b.h);c.clip();
+    if(fresh||aged){
+      rand=randomSource(b.key+795);
+      for(let i=0;i<b.w*b.h/2;i++){
+        const x=any(-w,w),y=any(-h,h),d=distance(x,y);
+        if(d>any(4,17))continue;
+        const color=fresh?pick(['#301f1f22','#2a262420','#6b4c3425']):pick(['#747d3920','#83904a2d','#b2af5528']);
+        dot(x,y,any(.7,3.8),color,null,0,any(.53,1.27));
+        if(rand()<.38)dot(x,y,any(.18,.67),fresh?pick(['#cab9a187','#282322ad']):'#50591d82');
+      }
+    }
+    const gap=h+back;
+    if(!b.wing&&gap>14) {
+      const ww=b.shed?w-3:b.w-10;
+      rect(-w+4,-h+4,ww,gap-7,aged?'#7b803e':'#956a48');
+      for(let i=-w+6;i<-w+ww+3;i+=4){
+        if(!aged)line([[i,-h+6],[i,-h+gap-5]],'#b79760',2.4);
+        for(let k=-h+6;k<-h+gap-5;k+=4){
+          const crop=pick(['#496536','#8da446','#74832f']);
+          if(fresh&&distance(i,k)<13){
+            dot(i,k,2.1,'#42362b9c');dot(i,k,.85,coal);
+          }else if(aged)irregular(i+any(-1,1),k+any(-1,1),any(1,3),crop,null,7);
+          else dot(i,k,1.6,crop);
+        }
+      }
+    }
+    c.restore();
+    function fence(p,q,dx,dy) {
+      const n=Math.ceil(dist(p,q)/10);
+      const point=t=>[p[0]+(q[0]-p[0])*t/n,p[1]+(q[1]-p[1])*t/n];
+      for(let i=0;i<n;i++){
+        const a=point(i),z=point(i+1),mid=point(i+.5);
+        const d=distance(...mid),broken=d<10+any(-1,2),damaged=d<17;
+        const dark=aged?'#635644':coal;
+        if((fresh||aged)&&broken){
+          const len=any(.15,.83),fall=any(.2,3.1);
+          const reverse=rand()<.5;
+          const end=point(i+(reverse?1-len:len));
+          end[0]+=dx*fall;end[1]+=dy*fall;
+          if(len>(fresh?.26:.48)){
+            line([reverse?z:a,end],dark,1.65);line([reverse?z:a,end],aged?'#968869':'#694a3c',.48);
+          }
+          if(fresh){
+            const tip=point(i+(reverse?.12:.88));
+            if(len<.6)line([tip,reverse?a:z],coal,1.35);
+            dot(mid[0]+dx,mid[1]+dy,.56,'#44332b');
+          }else if(len<.57){
+            // Growth must not re-roll the damage on the remaining fence.
+            const fenceRandom=rand;
+            rand=randomSource(b.key+Math.round(71*mid[0]+523*mid[1]));
+            tree(mid[0]+dx*2,mid[1]+dy*2,2.3);
+            rand=fenceRandom;
+          }
+        }else{
+          const fixed=phase===3&&damaged;
+          line([a,z],shade,3);
+          line([a,z],fresh&&damaged?'#473127':aged?'#665b48':'#785539',1.7);
+          line([a,z],fresh&&damaged?'#99644a':aged?'#9b8c6c':fixed?'#f7c88c':'#dda05f',.73);
+        }
+      }
+      for(let i=0;i<=n;i++){
+        const pt=point(i),d=distance(...pt);
+        if(aged&&d<12&&i%2)continue;
+        const burnt=fresh&&d<16;
+        dot(...pt,burnt?.86:1.1,burnt?coal:aged?'#867255':'#c09052',ink,.65);
+      }
+    }
+    rand=randomSource(b.key+1964);
+    fence([-w,-h],[w,-h],0,1);
+    for(const s of [-1,1])fence([s*w,-h],[s*w,h-2],-s,0);
+    if(b.setback>10)for(const s of [-1,1])fence([s*w,h-2],[s*7,h-2],0,-1);
+
+    function yardTree(x,y,r){
+      const d=distance(x,y)-r;
+      if(d>13||!phase){tree(x,y,r);return}
+      if(phase===3){tree(x,y,r*.58);return}
+      if(aged){tree(x,y,r*.83);tree(x+1.6,y+3,r*.48);return}
+      // Scorched crown at the edge, bare branches nearer the ruin.
+      dot(x,y,r*1.04,'#3a28245c');
+      at([x,y],0,()=>{
+        for(let i=0;i<6;i++){
+          const a=i*PI/3+any(-.45,.45),length=r*any(.55,.99);
+          const fork=offset([0,0],a,length*.54,0),tip=offset([0,0],a,length,any(-1.3,1.3));
+          if(d>5&&i%3!==0)irregular(...fork,r*.41,pick(['#986139','#74452b','#633727']),coal,8);
+          line([[0,0],fork],coal,.94);
+          line([fork,tip],coal,.55);
+          line([fork,offset(fork,a-.85,r*any(.18,.42),0)],coal,.36);
+        }
+        dot(0,0,1.4,'#614331',coal,.7);
+      });
+    }
+    rand=treeRandom;
+    if(b.wing||gap<15)yardTree(-w+6,-h+6,5.6);
+    if(b.wing&&w>21)yardTree(w-7,-h+7,5.2);
   }
   for(const b of lots) {
     rand=randomSource(b.key+654);
     const w=b.w/2,h=b.h/2;
     at(b.p,b.a,()=>{
       rect(-w,-h,b.w,b.h,pick(['#dabb7d80','#cfb77b90','#c6996060','#f5cd9390']));
-      const gap=b.h-b.setback-b.house.h;
-      if(!b.wing&&gap>14) {
-        const ww=b.shed?w-3:b.w-10;
-        rect(-w+4,-h+4,ww,gap-7,'#956a48');
-        for(let i=-w+6;i<-w+ww+3;i+=4){
-          line([[i,-h+6],[i,-h+gap-5]],'#b79760',2.4);
-          for(let k=-h+6;k<-h+gap-5;k+=4)dot(i,k,1.6,pick(['#496536','#8da446','#74832f']));
-        }
-      }
-      fence([-w,-h],[w,-h]);
-      for(const s of [-1,1])fence([s*w,-h],[s*w,h-2]);
-      if(b.setback>10)for(const s of [-1,1])fence([s*w,h-2],[s*7,h-2]);
-      if(b.wing||gap<15)tree(-w+6,-h+6,5.6);
-      if(b.wing&&w>21)tree(w-7,-h+7,5.2);
+      yard(b);
     });
     line([b.door,b.anchor],'#91663462',8);line([b.door,b.anchor],'#e8c99a',6);
   }
