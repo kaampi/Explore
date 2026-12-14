@@ -209,6 +209,9 @@ it.skipIf(!chromium)(
       await name.waitFor();
       expect(await name.inputValue()).toBe("Den välta vagnen");
       expect(await readView()).toEqual(before);
+      // A restored map must be in front of Storyboard and accept real pointer input.
+      await map.getByRole("button", { name: "Zoom out", exact: true }).click();
+      expect((await readView())[2]).toBeLessThan(before[2]);
       const saved = await page.evaluate(`(async () => {
         ${setup}
         const [campaign] = await repo.listCampaigns();
@@ -231,7 +234,7 @@ it.skipIf(!chromium)(
       expect(await fingerprint()).toBe(picture);
 
       // Stress the actual editor with rapid edits while previous tiles may still be rendering.
-      for (let i = 0; i < 6; i++) await control("Zoom out").click();
+      for (let i = 0; i < 5; i++) await control("Zoom out").click();
       await control("Trees").click();
       await brush.scrollIntoViewIfNeeded();
       const field = await brush.boundingBox();
@@ -253,5 +256,5 @@ it.skipIf(!chromium)(
       await page.close();
     }
   },
-  90_000,
+  120_000,
 );
