@@ -10,6 +10,7 @@ export function PlayTopBar({
   onHome,
   homeDisabled,
   homeTitle,
+  homeLabel,
   onSaveIdea,
   onEditGuideScene,
   onJournal,
@@ -28,6 +29,7 @@ export function PlayTopBar({
   onHome: () => void;
   homeDisabled: boolean;
   homeTitle?: string | undefined;
+  homeLabel?: string | undefined;
   /** Keeps the last lines of the story as an idea. Without it there is no button. */
   onSaveIdea?: (() => void) | undefined;
   onEditGuideScene?: (() => void) | undefined;
@@ -87,7 +89,7 @@ export function PlayTopBar({
         >
           <path d="M19 12H5m6-6-6 6 6 6" />
         </svg>
-        <span className="play-top__home-label">{t("pvToOverview")}</span>
+        <span className="play-top__home-label">{homeLabel ?? t("pvToOverview")}</span>
       </button>
       <h1 className="play-top__place">{placeName}</h1>
       {time && (

@@ -41,6 +41,7 @@ import { GuideSceneEditor } from "../studio/GuideSceneEditor";
 
 export function PlayWorkspace({
   onHome,
+  onBackToMap,
   onAppearance,
   title,
   repo,
@@ -57,6 +58,7 @@ export function PlayWorkspace({
   onOpenGuideStoryboard?: ((target: GuideSceneTarget) => void) | undefined;
   title?: string | undefined;
   onHome: (session: Session) => void;
+  onBackToMap?: ((session: Session) => void) | undefined;
   onAppearance: () => void;
 }) {
   const t = useTranslate();
@@ -163,10 +165,12 @@ export function PlayWorkspace({
           <PlayTopBar
             placeName={placeName}
             time={run && adventureHasClock(run) ? formatGameTime(run.clockMinutes) : undefined}
+            homeLabel={onBackToMap ? t("pvBackToMap") : undefined}
+            homeTitle={onBackToMap ? t("pvBackToMap") : undefined}
             onHome={() => {
               // The scene is saved on the way out, as the old "Save & return home" did.
               saveEncounter().then(
-                () => onHome(session),
+                () => (onBackToMap ?? onHome)(session),
                 () => setIdeaNote("Saving is unavailable, so you are still here. Try again."),
               );
             }}
@@ -237,6 +241,11 @@ export function PlayWorkspace({
               >
                 {t("pwInspector")}
               </button>
+              {onBackToMap && (
+                <button type="button" disabled={streaming} onClick={() => onBackToMap(session)}>
+                  {t("pvBackToMap")}
+                </button>
+              )}
               <button
                 type="button"
                 className="sb-play-exit"

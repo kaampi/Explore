@@ -208,3 +208,83 @@ it("opens Map Studio from Storyboard and refreshes the location catalog after re
     vi.unstubAllGlobals();
   }
 });
+
+it("restores a nested place and lets the author choose between its scenes", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  const built = fixture(),
+    repo = new IndexedDBRepository(new IDBFactory(), "nypondalen-nested");
+  await repo.saveRealm(built.realm);
+  for (const p of built.places) await repo.savePlace(p);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const campaign = {
+    ...built.campaign,
+    mapWorldId: built.realm.id,
+    scenes: built.campaign.scenes.map((scene) => ({
+      ...scene,
+      mapNodeId: "cabin",
+      placeId: "cabin-place",
+    })),
+  };
+  const [day, night] = campaign.scenes;
+  const visit = {
+    worldId: built.realm.id,
+    nodeId: "cabin",
+    level: "forest",
+    sceneId: day!.id,
+    zoom: 2,
+    left: 80,
+    top: 50,
+  };
+  try {
+    await act(async () => {
+      root.render(
+        <StoryboardEditor
+          campaign={campaign}
+          places={built.places}
+          worlds={[built.realm]}
+          repo={repo}
+          initialMapVisit={visit}
+          initialSceneId={day!.id}
+          characters={built.characters}
+          objects={built.objects}
+          busy={false}
+          onChange={() => {}}
+          onPlay={() => {}}
+          onClose={() => {}}
+        />,
+      );
+    });
+    await vi.waitFor(async () => {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+      expect(host.querySelector('.world-map__canvas g[aria-label="Hunter’s cabin"]')).toBeTruthy();
+    });
+    const map = host.querySelector<HTMLElement>(".map-studio-window")!;
+    expect(map.textContent).toContain(`Open in Storyboard · ${day!.name}`);
+    await click(map, `Open in Storyboard · ${night!.name}`);
+    expect(host.querySelector(".map-studio-window")).toBeNull();
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Test"]')!.click());
+    const start = host.querySelector<HTMLSelectElement>('[aria-label="Start from"]')!;
+    expect(start.value).toBe(night!.id);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});

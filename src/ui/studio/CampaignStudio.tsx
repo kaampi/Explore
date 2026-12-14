@@ -19,8 +19,8 @@ import { useEffect, useRef, useState } from "react";
 import {
   CampaignEditConflictError,
   type IndexedDBRepository,
-  type StudioResume,
 } from "@persistence/IndexedDBRepository";
+import type { EditorResume, MapVisit } from "./mapVisit";
 import type { EditDecision } from "../../library/guideConcurrentEdit";
 import { Modal } from "../components/Modal";
 import type { Session } from "@state/StateSchema";
@@ -217,8 +217,8 @@ export function CampaignStudio({
 }: {
   sessionId: string;
   repo: IndexedDBRepository;
-  resume: StudioResume | null;
-  onStart: (session: Session) => void;
+  resume: EditorResume | null;
+  onStart: (session: Session, visit?: MapVisit) => void;
   onOpenShelf: (view: StudioView) => void;
   onOneOff: () => void;
 }) {
@@ -233,6 +233,7 @@ export function CampaignStudio({
   const [draft, setDraft] = useState<CampaignTemplate | null>(null);
   const [tab, setTab] = useState<Tab>("general");
   const [storyboardOpen, setStoryboardOpen] = useState(false);
+  const [returnVisit, setReturnVisit] = useState<MapVisit>();
   /** Places and worlds made while building. They reach the library only when the adventure is saved. */
   const [pendingPlaces, setPendingPlaces] = useState<PlaceTemplate[]>([]);
   const [pendingRealms, setPendingRealms] = useState<RealmTemplate[]>([]);
@@ -299,7 +300,10 @@ export function CampaignStudio({
         editBaseline.current = found;
         setDraft(found);
         setTab(found.scenes.some((scene) => scene.encounter) ? "storyboard" : "scenes");
-        if (resume.openStoryboard) setStoryboardOpen(true);
+        if (resume.openStoryboard) {
+          setReturnVisit(resume.mapVisit);
+          setStoryboardOpen(true);
+        }
         setFreshNight(true);
         setHandoffDraft(resume.handoff ?? "");
       })
@@ -580,7 +584,7 @@ export function CampaignStudio({
     }
   }
 
-  async function startScene(scene: CampaignScene) {
+  async function startScene(scene: CampaignScene, visit?: MapVisit) {
     if (!draft) return;
     setBusy(true);
     setError(null);
@@ -630,9 +634,12 @@ export function CampaignStudio({
         setBusy(false);
         return;
       }
-      onStart(
-        pinSessionFactions(pinSessionAnatomy(result.session, anatomyLibrary), factionLibrary),
+      const session = pinSessionFactions(
+        pinSessionAnatomy(result.session, anatomyLibrary),
+        factionLibrary,
       );
+      if (visit) onStart(session, visit);
+      else onStart(session);
     } catch (err) {
       showSaveError(err, "Could not start this scene.");
       setBusy(false);
@@ -1723,6 +1730,7 @@ export function CampaignStudio({
                   objects: visibleObjects,
                 }}
                 onOpenLibrary={(what) => {
+                  setReturnVisit(undefined);
                   setStoryboardOpen(false);
                   setStoryboardStep("scenes");
                   goToStep("cast");
@@ -1742,10 +1750,12 @@ export function CampaignStudio({
                   setNotice(null);
                   setError(null);
                 }}
-                onPlay={(scene) => void startScene(scene)}
+                initialMapVisit={returnVisit}
+                onPlay={(scene, visit) => void startScene(scene, visit)}
                 onSave={() => void save()}
                 saveFirst={(next) => save(undefined, next)}
                 onClose={() => {
+                  setReturnVisit(undefined);
                   setStoryboardOpen(false);
                   setStoryboardStep("scenes");
                 }}

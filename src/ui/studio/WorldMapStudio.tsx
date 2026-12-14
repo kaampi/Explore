@@ -1,3 +1,4 @@
+import type { MapVisit } from "./mapVisit";
 import { useTranslate } from "../i18n/LanguageProvider";
 import { AuthorThemePicker } from "../themes/AuthorThemePicker";
 import type { PlayTheme } from "../themes/theme";
@@ -55,12 +56,18 @@ export function WorldMapStudio({
   repo,
   initialWorldId,
   initialLevel = "",
+  initialVisit,
+  sceneLinks,
+  onOpenScene,
   onDirtyChange,
   saveRef,
 }: {
   repo: IndexedDBRepository;
   initialWorldId?: string;
   initialLevel?: string;
+  initialVisit?: MapVisit | undefined;
+  sceneLinks?: { nodeId: string; id: string; name: string }[];
+  onOpenScene?: (visit: MapVisit) => void;
   onDirtyChange?: (dirty: boolean) => void;
   saveRef?: { current: (() => Promise<boolean>) | null };
 }) {
@@ -208,7 +215,19 @@ export function WorldMapStudio({
       el.scrollTop = 0;
     }
   }
+  const restoring = useRef(initialVisit);
   useLayoutEffect(() => {
+    const visit = restoring.current;
+    if (visit && worldId && visit.worldId === worldId && visit.level === level) {
+      restoring.current = undefined;
+      // The saved zoom was installed with the map. Scrolling needs the resized SVG.
+      const el = viewport.current;
+      if (el) {
+        el.scrollLeft = visit.left;
+        el.scrollTop = visit.top;
+      }
+      return;
+    }
     fitMap();
   }, [worldId, level]);
   const [dirty, setDirty] = useState(false);
@@ -293,7 +312,24 @@ export function WorldMapStudio({
           setMap(chosen.worldMap ?? empty());
           setGenerateResidents(chosen.openWorld?.generateResidents ?? false);
           setWorldTheme(chosen.theme);
-          setLevel(initialLevel);
+          const visit = initialVisit;
+          const nodes = chosen.worldMap?.nodes ?? [];
+          const target = nodes.find((n) => n.id === visit?.nodeId);
+          if (
+            visit &&
+            chosen.id === visit.worldId &&
+            target &&
+            ((target.parentId ?? "") === visit.level ||
+              (target.isArea &&
+                nodes.some((n) => n.id === target.parentId && (n.parentId ?? "") === visit.level)))
+          ) {
+            setLevel(visit.level);
+            setSelected(visit.nodeId);
+            setZoom(visit.zoom);
+          } else {
+            restoring.current = undefined;
+            setLevel(initialLevel);
+          }
         }
       })
       .catch((e) => setMessage(String(e)));
@@ -337,6 +373,22 @@ export function WorldMapStudio({
     if (saveRef) saveRef.current = save;
   });
   const node = map.nodes.find((n) => n.id === selected);
+  const linkedScenes =
+    worldId === initialWorldId ? sceneLinks?.filter((link) => link.nodeId === selected) : undefined;
+  async function openScene(sceneId: string) {
+    const el = viewport.current;
+    if (!el || !node || !onOpenScene || busy) return;
+    const visit = {
+      worldId,
+      nodeId: node.id,
+      sceneId,
+      level,
+      zoom,
+      left: el.scrollLeft,
+      top: el.scrollTop,
+    };
+    if (!dirty || (await save())) onOpenScene(visit);
+  }
   const crossings = findCrossings(map);
   const activeCrossing = crossings.find((c) => c.id === crossingSelected);
   useEffect(() => {
@@ -3043,6 +3095,20 @@ export function WorldMapStudio({
                           </button>
                         </div>
                       )}
+                      {!routeSelected &&
+                        onOpenScene &&
+                        linkedScenes?.map((link) => (
+                          <button
+                            key={link.id}
+                            type="button"
+                            className="ui-button ui-button--quiet"
+                            disabled={busy}
+                            onClick={() => void openScene(link.id)}
+                          >
+                            {t(dirty ? "seSaveAndOpenScene" : "seOpenLinkedScene")}
+                            {linkedScenes.length > 1 && ` · ${link.name || t("psUntitledScene")}`}
+                          </button>
+                        ))}
                       {!routeSelected && node && inspectorTab === "place" ? (
                         <PlaceInformationFields
                           repo={repo}
