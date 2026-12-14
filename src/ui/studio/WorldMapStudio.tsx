@@ -312,7 +312,7 @@ export function WorldMapStudio({
           setMap(chosen.worldMap ?? empty());
           setGenerateResidents(chosen.openWorld?.generateResidents ?? false);
           setWorldTheme(chosen.theme);
-          const visit = restoring.current;
+          const visit = initialVisit;
           const nodes = chosen.worldMap?.nodes ?? [];
           const target = nodes.find((n) => n.id === visit?.nodeId);
           if (

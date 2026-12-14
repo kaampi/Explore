@@ -233,6 +233,7 @@ export function CampaignStudio({
   const [draft, setDraft] = useState<CampaignTemplate | null>(null);
   const [tab, setTab] = useState<Tab>("general");
   const [storyboardOpen, setStoryboardOpen] = useState(false);
+  const [returnVisit, setReturnVisit] = useState<MapVisit>();
   /** Places and worlds made while building. They reach the library only when the adventure is saved. */
   const [pendingPlaces, setPendingPlaces] = useState<PlaceTemplate[]>([]);
   const [pendingRealms, setPendingRealms] = useState<RealmTemplate[]>([]);
@@ -299,7 +300,10 @@ export function CampaignStudio({
         editBaseline.current = found;
         setDraft(found);
         setTab(found.scenes.some((scene) => scene.encounter) ? "storyboard" : "scenes");
-        if (resume.openStoryboard) setStoryboardOpen(true);
+        if (resume.openStoryboard) {
+          setReturnVisit(resume.mapVisit);
+          setStoryboardOpen(true);
+        }
         setFreshNight(true);
         setHandoffDraft(resume.handoff ?? "");
       })
@@ -1726,6 +1730,7 @@ export function CampaignStudio({
                   objects: visibleObjects,
                 }}
                 onOpenLibrary={(what) => {
+                  setReturnVisit(undefined);
                   setStoryboardOpen(false);
                   setStoryboardStep("scenes");
                   goToStep("cast");
@@ -1745,15 +1750,12 @@ export function CampaignStudio({
                   setNotice(null);
                   setError(null);
                 }}
-                initialMapVisit={
-                  resume?.openStoryboard && resume.campaignId === draft.id
-                    ? resume.mapVisit
-                    : undefined
-                }
+                initialMapVisit={returnVisit}
                 onPlay={(scene, visit) => void startScene(scene, visit)}
                 onSave={() => void save()}
                 saveFirst={(next) => save(undefined, next)}
                 onClose={() => {
+                  setReturnVisit(undefined);
                   setStoryboardOpen(false);
                   setStoryboardStep("scenes");
                 }}
