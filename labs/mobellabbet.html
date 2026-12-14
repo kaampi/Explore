@@ -42,6 +42,8 @@ aside{padding:17px 18px;background:var(--board);border:1px solid var(--rule);bor
 #preview svg{width:94%;height:100%;min-height:0;filter:drop-shadow(3px 6px 3px #4523124a)}
 #measure{font-size:13px;letter-spacing:0;font-variant-numeric:tabular-nums;color:var(--muted)}
 #instances{width:100%;margin-bottom:11px}
+#sizeField:not([hidden]){display:flex;align-items:center;justify-content:space-between;font-size:13px;margin-bottom:10px}
+#size{min-width:55%}
 .fields{align-items:flex-start}.fields label{flex:1;font-size:13px;color:var(--muted)}
 .fields select{display:block;width:100%;margin-top:5px;padding:7px;color:var(--ink)}
 .choice{margin:12px 0}
@@ -89,6 +91,7 @@ input{width:18px;height:18px;margin:0;accent-color:var(--fir)}
   <div class="title"><h2 id="name"></h2><span id="measure"></span></div>
   <div id="preview"></div>
   <select id="instances" aria-label="Välj föremål i provrummet"></select>
+  <label id="sizeField" hidden>Längd × djup<select id="size"></select></label>
   <div class="fields">
     <label><span id="finishLabel">Material</span><select id="finish"></select></label>
     <label>Skick<select id="wear"><option value="0">Nytt</option><option value="1">Slitet</option><option value="2">Förkolnat</option></select></label>
@@ -246,10 +249,22 @@ register({id:'rug',type:'rug',name:'Matta',w:180,h:125,layer:0,material:'textile
   s+=gem(0,0,60,40,base,cream,2.4)+gem(0,0,39,29,lo,hi,2)+gem(0,0,20,20,base,cream,2)+gem(0,0,8,8,cream);
   return s+both(i=>both(j=>gem(i*51,j*27,9,9,hi,cream,1)))+repeat(38,i=>line(-82,-59+i*3.16,82,-59+i*3.16,'#ffedab19',.9));
 }});
-register({id:'counter',type:'bar-counter',name:'Bardisk',w:240,h:65,action:'Servering',draw(g){
-  return plank(g,-119,-31,238,62,4)+line(-115,26,115,26,ink,4)+line(-115,25,115,25,brass,2)+
-    both(i=>both(j=>rivet(112*i,j*20,2)))+(g.on?book(-77,-3,-9,1.6)+candle(-45,2)+
-    repeat(4,i=>cup(30+16*i,5))+dish(94,-7,30)+dot(-6,-8,8,'#2d5040',ink,1.9)+dot(-6,-8,3.2,brass,ink):'');
+register({id:'counter',type:'bar-counter',name:'Bardisk',w:360,h:90,
+  sizes:[{w:240,h:65},{w:300,h:80},{w:360,h:90}],action:'Servering',draw(g){
+  const x=g.w/2,y=g.h/2;
+  // The furniture grows in planks and serving space. Cups and plates stay life-size.
+  let s=plank(g,1-x,1-y,g.w-2,g.h-2,Math.round(g.h/16))+
+    both(i=>rect(i*(x-6)-3,2-y,6,g.h-4,g.lo,ink,1,1)+both(j=>rivet(i*(x-6),j*(y-7),1.8)))+
+    line(10-x,6-y,x-10,6-y,ink,4.5)+line(10-x,6-y,x-10,6-y,brass,2.4)+
+    both(i=>rivet(i*x*.5,6-y,2.3));
+  if(!g.on)return s;
+  s+=book(39-x,4,-9,1.6)+candle(73-x,8)+dish(x-29,-4,30);
+  const n=Math.floor((g.w-132)/32);
+  s+=repeat(n,i=>cup((i-(n-1)/2)*23,-y*.38));
+  s+=repeat(n,i=>at((i-(n-1)/2)*14,12+g.rand(-4,4),0,
+    dot(1,2,6,'#31221c60')+dot(0,0,5.6,i%2?'#734433':'#365642',ink,1.2)+dot(0,0,2.8,brass,ink,.9)));
+  if(g.w>=300)s+=dish(x-65,8,-20)+cup(x-45,17);
+  return s;
 }});
 register({id:'fireplace',type:'fireplace',name:'Eldstad',w:140,h:75,lit:250,material:'stone',action:'Tänd brasa',draw(g){
   let s=rect(-69,-36,138,72,g.lo,ink,2,4)+rect(-51,-17,102,50,'#342520',ink,2,4);
@@ -270,10 +285,14 @@ register({id:'lamp',type:'lamp',name:'Lykta',w:45,h:45,lit:172,layer:2,round:tru
     dot(0,0,8,g.lo,ink)+dot(0,0,6,g.on?'#fff5c5':g.base)+dot(-1,-1,2,g.hi);
 }});
 // Reusable artwork, independent of the lab's DOM or current selection.
+function specFor(o){
+  const a=assets.get(o.id),size=a.sizes?.[o.size];
+  return size?{...a,...size}:a;
+}
 function artwork(item){
-  const a=assets.get(item.id), colors=finishes[a.material][item.finish];
+  const a=specFor(item), colors=finishes[a.material][item.finish];
   const [base,hi,lo]=item.wear===2?['#554338','#776452','#342b28']:colors.slice(1);
-  const g={...item,base,hi,lo,rand:makeRng(item.seed*14033+217),on:item.on&&item.wear!==2};
+  const g={...item,w:a.w,h:a.h,base,hi,lo,rand:makeRng(item.seed*14033+217),on:item.on&&item.wear!==2};
   let body=a.draw(g);
   if(item.wear){
     const burnt=item.wear===2,r=g.rand;
@@ -294,11 +313,11 @@ function artwork(item){
   return group(body,'','stroke-linejoin="round" stroke-linecap="round"');
 }
 const extent=o=>{
-  const a=assets.get(o.id);
+  const a=specFor(o);
   return o.turn%2?[a.h,a.w]:[a.w,a.h];
 };
 function standalone(o,pad=4){
-  const a=assets.get(o.id),[w,h]=extent(o);
+  const a=specFor(o),[w,h]=extent(o);
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+[-w/2-pad,-h/2-pad,w+pad*2,h+pad*2].join(' ')+'" width="'+((w+2*pad)*5)+'" height="'+((h+2*pad)*5)+'" role="img" aria-label="'+a.name+'">'+
     '<title>'+a.name+'</title><metadata>'+JSON.stringify({asset:o.id,furnitureType:a.type,furnitureSizeMeters:{width:a.w/100,depth:a.h/100},rotation:o.turn*90,seed:o.seed,finish:o.finish,wear:o.wear,on:o.on})+'</metadata>'+
     at(0,0,o.turn*90,artwork(o))+'</svg>';
@@ -363,17 +382,34 @@ function shade(items,night){
 const $=id=>document.getElementById(id);
 const room=$('room'),key='kaampi.mobellabb.1',undo=[];
 function make(id,uid,x,y,turn=0,on=assets.get(id).defaultOn){
-  return {id,uid,x,y,turn,seed:uid+6,on,wear:0,finish:0};
+  const sizes=assets.get(id).sizes;
+  return {id,uid,x,y,turn,seed:uid+6,on,wear:0,finish:0,...(sizes?{size:sizes.length-1}:{})};
 }
-function starter(){
+function starter(legacy=false){
   const initial=[
     ['rug',548,218,1],['table',377,254],['chair',327,156],['chair',427,156],
-    ['chair',327,352,2],['chair',427,352,2],['fireplace',377,62],
-    ['bookcase',126,51],['counter',150,252,1],['barrel',66,174,0,false],
-    ['barrel',66,253],['lamp',209,419],['bed',666,145],
+    ['chair',327,346,2],['chair',427,346,2],['fireplace',377,62],
+    ['bookcase',652,441],['counter',155,210,1],['barrel',61,61,0,false],
+    ['barrel',61,136],['lamp',242,413],['bed',666,145],
     ['chest',647,313,0,false],['lamp',547,77],['lamp',546,391]
   ];
-  return {night:false,selected:2,items:initial.map(([id,...rest],i)=>make(id,i+1,...rest))};
+  if(legacy){
+    initial[4][2]=initial[5][2]=352;
+    initial.splice(7,5,['bookcase',126,51],['counter',150,252,1],['barrel',66,174,0,false],
+      ['barrel',66,253],['lamp',209,419]);
+  }
+  return {night:false,selected:9,items:initial.map(([id,...rest],i)=>make(id,i+1,...rest))};
+}
+function upgrade(s){
+  if(!Array.isArray(s?.items)||!s.items.some(o=>o?.id==='counter'&&o.size===undefined))return;
+  const old=starter(true).items;
+  const original=s.items.length===old.length&&old.every((b,i)=>
+    ['id','uid','x','y','turn'].every(k=>s.items[i]?.[k]===b[k]));
+  // User-arranged rooms retain their exact positions and previous counter size.
+  if(original){
+    starter().items.forEach(({x,y},i)=>Object.assign(s.items[i],{x,y}));
+  }
+  for(const o of s.items)if(o?.id==='counter'&&o.size===undefined)o.size=original?2:0;
 }
 function safeState(s){
   if(!Array.isArray(s?.items)||!s.items.length||s.items.length>80||typeof s.night!=='boolean')return false;
@@ -382,6 +418,7 @@ function safeState(s){
     if(!o||!assets.has(o.id)||typeof o.on!=='boolean'||ids.has(o.uid)||
       ![o.uid,o.x,o.y,o.turn,o.seed,o.wear,o.finish].every(Number.isSafeInteger)||
       o.uid<1||o.uid>1e8||o.turn<0||o.turn>3||o.wear<0||o.wear>2||o.finish<0||o.finish>2)return false;
+    if(o.size!==undefined&&(!Number.isInteger(o.size)||!assets.get(o.id).sizes?.[o.size]))return false;
     const [w,h]=extent(o);
     if(o.x-w/2<20||o.x+w/2>740||o.y-h/2<20||o.y+h/2>480)return false;
     ids.add(o.uid);
@@ -389,7 +426,7 @@ function safeState(s){
   return ids.has(s.selected);
 }
 let state=starter(),drag=null;
-try{const s=JSON.parse(localStorage.getItem(key));if(safeState(s))state=s}catch{}
+try{const s=JSON.parse(localStorage.getItem(key));upgrade(s);if(safeState(s))state=s}catch{}
 const chosen=()=>state.items.find(i=>i.uid===state.selected);
 const serial=()=>JSON.stringify(state);
 function save(msg=''){
@@ -422,7 +459,7 @@ function refreshLight(){
 }
 room.innerHTML=defs+'<g>'+scene+'</g><g id="pieces"></g><g pointer-events="none" id="lightLayer"></g><g pointer-events="none" id="selection"></g>';
 function display(){
-  const o=chosen(),a=assets.get(o.id);
+  const o=chosen(),a=specFor(o);
   $('pieces').innerHTML=sorted().map(piece).join('');
   refreshLight();
   $('day').setAttribute('aria-pressed',String(!state.night));$('night').setAttribute('aria-pressed',String(state.night));
@@ -433,6 +470,11 @@ function display(){
   $('preview').querySelector('svg').removeAttribute('width');
   $('instances').replaceChildren(...state.items.map(i=>new Option(assets.get(i.id).name+' · '+i.uid+'   ('+i.turn*90+'°)',i.uid)));
   $('instances').value=o.uid;
+  $('sizeField').hidden=!a.sizes;
+  if(a.sizes){
+    $('size').replaceChildren(...a.sizes.map(({w,h},i)=>new Option(w+' × '+h+' cm',i)));
+    $('size').value=o.size;
+  }
   $('finishLabel').textContent=a.material==='textile'?'Färg':'Material';
   $('finish').replaceChildren(...finishes[a.material].map(([label],i)=>new Option(label,i)));
   $('finish').value=o.finish;$('wear').value=o.wear;
@@ -503,6 +545,14 @@ for(const [id,a] of assets){
 $('day').onclick=()=>edit(()=>{state.night=false});
 $('night').onclick=()=>edit(()=>{state.night=true});
 $('instances').onchange=e=>select(+e.target.value);
+$('size').onchange=e=>edit(o=>{
+  const next={...o,size:+e.target.value};
+  const pt=nearest(next,o.x,o.y);
+  if(!pt)return 'Flytta undan en möbel för att få plats med den större storleken.';
+  const moved=pt.x!==o.x||pt.y!==o.y;
+  Object.assign(o,next,pt);
+  if(moved)return 'Placeringen justerades för att få plats.';
+});
 $('finish').onchange=e=>edit(o=>{o.finish=+e.target.value});
 $('wear').onchange=e=>edit(o=>{o.wear=+e.target.value});
 $('toggle').onchange=e=>edit(o=>{o.on=e.target.checked});
