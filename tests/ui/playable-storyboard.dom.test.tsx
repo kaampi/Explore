@@ -1008,7 +1008,7 @@ it("lists the rule-set's skills by name, stores the id, and shows the player's c
   try {
     await act(async () => root.render(<Harness />));
     const roll = host.querySelector<HTMLInputElement>(
-      'details[data-action-id] input[type="checkbox"]:not([aria-label])',
+      'details[data-action-id] input[data-action-field="skill-roll"]',
     )!;
     await act(async () => roll.click());
     const options = Array.from(

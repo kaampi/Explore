@@ -24,6 +24,7 @@ export function WhatDoYouDo({
   waiting,
   onCancelWaiting,
   onChoose,
+  onSearch,
   onSubmitSay,
   onSubmitDo,
   titleFor,
@@ -41,6 +42,7 @@ export function WhatDoYouDo({
   waiting: "interpreting" | "writing" | null;
   onCancelWaiting: () => void;
   onChoose: (command: PublicCommand) => void;
+  onSearch?: () => void;
   onSubmitSay: () => void;
   onSubmitDo: () => void;
   /** The author's description of a choice, for its tooltip. */
@@ -61,6 +63,12 @@ export function WhatDoYouDo({
         {t("pvWhatDoYouDo")}
       </NamePlate>
       <div className="play-do__suggestions">
+        {onSearch && game.state.phase === "exploration" && (
+          <ChoiceRow className="play-do__suggestion" disabled={busy} onClick={onSearch}>
+            <CommandIcon kind="look" />
+            {t("pvSearchHere")}
+          </ChoiceRow>
+        )}
         {suggestions.map((command) => (
           <ChoiceRow
             key={JSON.stringify(command.action)}

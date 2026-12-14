@@ -4,6 +4,7 @@ import {
   type CutscenePlacement,
 } from "../../cutscenes/schema";
 import type { WorldMap } from "../../library/worldMap";
+import { discoveryTargets, revealOf, withReveal } from "../../library/mapDiscoveries";
 import { sceneRoutes } from "../../library/sceneRoutes";
 import { formatTravelTime } from "../../state/gameClock";
 import { placementWarnings } from "../../cutscenes/placementWarnings";
@@ -1075,6 +1076,7 @@ export function PlayableStoryboard({
           />
           <SceneActions
             key={scene.id}
+            worldMap={worldMap}
             scene={scene}
             facts={facts}
             focusActionId={newActionId}
@@ -1728,6 +1730,7 @@ export function PlayableStoryboard({
   );
 }
 function SceneActions({
+  worldMap,
   scene,
   facts,
   focusActionId,
@@ -1738,6 +1741,7 @@ function SceneActions({
 }: {
   scene: CampaignScene;
   facts: { id: string; label: string }[];
+  worldMap?: WorldMap | undefined;
   focusActionId: string;
   focusField: ActionField;
   onChange: (scene: CampaignScene) => void;
@@ -1745,6 +1749,7 @@ function SceneActions({
   busy: boolean;
 }) {
   const t = useTranslate();
+  const targets = worldMap ? discoveryTargets(worldMap) : [];
   const actionFields = useRef<HTMLDivElement>(null);
   const [fightMessage, setFightMessage] = useState("");
   const someoneHostile = Object.values(scene.encounter?.state.actors ?? {}).some(
@@ -1827,6 +1832,40 @@ function SceneActions({
               onChange={(event) => patch(action.id, { description: event.target.value })}
             />
           </label>
+          <label className="playable-check">
+            <input
+              type="checkbox"
+              disabled={busy}
+              aria-label={t("psOnSearch")}
+              checked={!!action.search}
+              onChange={(event) => patch(action.id, { search: event.target.checked })}
+            />
+            {t("psOnSearch")}
+          </label>
+          {action.search && <p className="playable-hint">{t("psSearchHint")}</p>}
+          {(targets.length > 0 || revealOf(action)) && (
+            <label>
+              {t("psRevealMap")}
+              <select
+                aria-label={t("psRevealMap")}
+                disabled={busy}
+                value={revealOf(action)}
+                onChange={(event) =>
+                  patch(action.id, { success: withReveal(action, event.target.value) })
+                }
+              >
+                <option value="">{t("psNothing")}</option>
+                {revealOf(action) && !targets.some((item) => item.value === revealOf(action)) && (
+                  <option value={revealOf(action)}>{t("psMissingFind")}</option>
+                )}
+                {targets.map(({ value, label }) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label>
             {t("psWhatHappensOnSuccess")}
             <textarea
@@ -1902,6 +1941,7 @@ function SceneActions({
           <label className="playable-check">
             <input
               type="checkbox"
+              data-action-field="skill-roll"
               checked={!!action.check}
               onChange={(event) =>
                 patch(action.id, {

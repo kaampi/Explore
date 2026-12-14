@@ -1,4 +1,5 @@
-import { adventureBarriers } from "../game/AdventureEngine";
+import { discoveredMap } from "./mapDiscoveries";
+import { adventureBarriers, currentFlags } from "../game/AdventureEngine";
 import type { Session } from "../state/StateSchema";
 import type { RealmTemplate } from "./LibrarySchema";
 import { knownMapNodes } from "./mapVisibility";
@@ -21,9 +22,11 @@ export function playMapModel(session: Session, worlds: RealmTemplate[] = []) {
           ? ("locked" as const)
           : ("open" as const);
     };
+  const flags = session.adventure ? currentFlags(session) : new Set<string>();
+  const revealed = discoveredMap(source, flags);
   const map: WorldMap = {
     ...source,
-    routes: source.routes.map((r) => ({ ...r, access: access(r.id, r.access) })),
+    routes: revealed.routes.map((r) => ({ ...r, access: access(r.id, r.access) })),
     nodes: source.nodes.map((n) =>
       n.interior
         ? {
@@ -49,7 +52,7 @@ export function playMapModel(session: Session, worlds: RealmTemplate[] = []) {
     ]);
     for (const scene of session.adventure.scenes) if (ids.has(scene.id)) visited.add(scene.placeId);
   }
-  const discovered = new Set<string>();
+  const discovered = revealed.places;
   for (const n of map.nodes)
     if (visited.has(n.placeId ?? n.id)) {
       let at: typeof n | undefined = n;

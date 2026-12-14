@@ -94,6 +94,7 @@ export function spokenInteraction(
   );
   const named = visibleActors(s).filter((a) => a.id !== d.playerId && containsName(text, a));
   const candidates = d.interactions.filter((action) => {
+    if (action.search) return false;
     if (!question && action.dialogueMode !== "report") return false;
     const npc = action.counterpartyId ? s.actors[action.counterpartyId] : undefined;
     if (!npc || !present(d, s, npc) || (named.length > 0 && !named.some((a) => a.id === npc.id)))

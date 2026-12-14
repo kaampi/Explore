@@ -27,7 +27,7 @@ import { useEngine } from "../EngineStore";
 import { Menu } from "./Menu";
 import type { EncounterAction, EncounterRequest } from "../../game/EncounterSchema";
 import { actionBlock, attackTarget, hostile } from "../../game/EncounterEngine";
-import { groupedCommands, suggestedCommands } from "../../game/catalog";
+import { groupedCommands, searchAction, suggestedCommands } from "../../game/catalog";
 import type { DoPlan, SayPlan } from "../../session/encounterAI";
 import { actionLabel } from "../../game/narration";
 import { greetingTarget, present, spokenInteraction } from "../../game/dialogue";
@@ -739,6 +739,11 @@ export function EncounterPanel({
                   waiting={waiting}
                   onCancelWaiting={() => abortRef.current?.abort()}
                   onChoose={(command) => choose(command.action)}
+                  onSearch={() => {
+                    const action = searchAction(game);
+                    if (action) choose(action);
+                    else setNotice(t("pvNoFind"));
+                  }}
                   onSubmitSay={() => void submitSay()}
                   onSubmitDo={() => void submitDo()}
                   titleFor={(command) =>

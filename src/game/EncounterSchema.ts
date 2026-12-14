@@ -101,6 +101,7 @@ const OutcomeSchema = z.object({
 });
 export const InteractionSchema = z.object({
   id,
+  search: z.boolean().optional(),
   label: z.string().min(1),
   description: z.string(),
   counterpartyId: id.optional(),

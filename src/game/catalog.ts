@@ -30,6 +30,18 @@ function interactionIsSecret(game: EncounterGame, interactionId: string): boolea
   return missingRequired || excluded || takesHiddenItem || aboutHiddenPerson;
 }
 
+/** Searching is always offered in exploration. Resolve only the first eligible find. */
+export function searchAction(game: EncounterGame): EncounterAction | undefined {
+  const { definition: d, state: s } = game;
+  if (s.phase !== "exploration") return;
+  for (const item of d.interactions) {
+    if (!item.search || s.attempts.includes(item.id)) continue;
+    if (interactionIsSecret(game, item.id)) continue;
+    const action = { kind: "interaction" as const, interactionId: item.id };
+    if (!actionBlock(d, s, action)) return action;
+  }
+}
+
 function isHiddenSharedDoorAction(game: EncounterGame, action: EncounterAction): boolean {
   if (action.kind !== "interact") return false;
   const door = game.state.barriers[action.barrierId];

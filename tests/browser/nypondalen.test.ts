@@ -274,7 +274,7 @@ it.skipIf(!chromium)(
       await page.goto(url);
       await button("Build").click();
       await page.getByRole("menuitem", { name: "Adventures", exact: true }).click();
-      await button("Nypondalen · Two roads to the city gate (Swedish)").click();
+      await button("Nypondalen · The mail coach (Swedish)").click();
       await page.locator('[aria-label="Connections"]').click();
       const trail = "Följ skogsstigen till vagnen";
       const links = page.locator(".storyboard-connection-list button");
@@ -297,7 +297,7 @@ it.skipIf(!chromium)(
       await at("Den övergivna vagnen", "08:07");
       const ways = page.locator(".play-scene__way");
       expect(await ways.allTextContents()).toContain("Vänd till Vägskälet7 min");
-      await page.getByRole("button", { name: /Undersök vagnen/ }).click();
+      await button("Search / inspect").click();
       const found = page.getByText(/Du hittar ett sigill/);
       await found.first().waitFor();
       await at("Den övergivna vagnen", "08:07");
@@ -307,6 +307,100 @@ it.skipIf(!chromium)(
       const reaction = page.getByText(/Vakten ropar på avlösning/);
       await reaction.first().waitFor();
       await at("Stadsporten", "08:16");
+    } finally {
+      await page.close();
+    }
+  },
+  90_000,
+);
+
+it.skipIf(!chromium)(
+  "Nypondalen: reveal the trail and the stone hatch in order, then resume at the cliff",
+  async () => {
+    const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      page.setDefaultTimeout(15_000);
+      const button = (name: string) => page.getByRole("button", { name, exact: true });
+      const search = button("Search / inspect");
+      const ways = page.locator(".play-scene__way");
+      const atCliff = async () => {
+        const title = page.locator(".play-top__place");
+        await title.filter({ hasText: "Bergväggen" }).waitFor();
+        expect(await page.locator(".play-top__time").textContent()).toContain("08:11");
+      };
+      const checkMap = async (count: number, paths: number) => {
+        await button("Show map").click();
+        const preview = page.locator(".play-map-card__preview");
+        await preview.click();
+        const map = page.locator(".play-map-dialog .play-map__surface");
+        await map.waitFor();
+        expect(await map.locator("[data-map-place]").count()).toBe(count);
+        expect(await map.locator("[data-map-route]").count()).toBe(paths);
+        const labels = await map.textContent();
+        if (count < 4) expect(labels).not.toContain("Bergväggen");
+        else expect(labels).toContain("Bergväggen");
+        if (count < 5) expect(labels).not.toContain("Stenluckan");
+        else expect(labels).toContain("Stenluckan");
+        await page.keyboard.press("Escape");
+        await map.waitFor({ state: "detached" });
+        if (await preview.isVisible()) await page.keyboard.press("Escape");
+        await preview.waitFor({ state: "detached" });
+      };
+      await page.goto(url);
+      await button("Build").click();
+      await page.getByRole("menuitem", { name: "Adventures", exact: true }).click();
+      await button("Nypondalen · The mail coach (Swedish)").click();
+      const scenes = page.locator(".storyboard-outline__scene");
+      await scenes.filter({ hasText: "Den övergivna vagnen" }).click();
+      const action = page.locator('[data-action-id="inspect-wagon"]');
+      await action.locator(":scope > summary").click();
+      const trigger = action.getByLabel("Use this action when searching");
+      await trigger.uncheck();
+      await trigger.check();
+      const reveal = action.getByLabel("Reveal on the map on success");
+      const target = await reveal.inputValue();
+      expect(target).toMatch(/^map:route:/);
+      await reveal.selectOption("");
+      await reveal.selectOption(target);
+      const result = action.locator('[data-action-field="success"]');
+      await result.fill("Du ser två olika stövelavtryck under vagnen.");
+      await scenes.filter({ hasText: "Vägskälet" }).click();
+      await page.locator('[aria-label="Test"]').click();
+      await button("Test this scene →").click();
+      await search.click();
+      await page.getByText("You find nothing new here.", { exact: true }).waitFor();
+      await checkMap(3, 3);
+      await ways.filter({ hasText: "Följ skogsstigen till vagnen" }).click();
+      await ways.filter({ hasText: "Vänd till Vägskälet" }).waitFor();
+      expect(await page.locator(".play-view").innerText()).not.toMatch(/bergvägg|stenlucka/i);
+      await checkMap(3, 3);
+      await search.click();
+      const detour = ways.filter({ hasText: "Följ spåren till bergväggen" });
+      await detour.waitFor();
+      const changed = page.getByText(/två olika stövelavtryck/);
+      await changed.first().waitFor();
+      await checkMap(4, 4);
+      await detour.click();
+      await atCliff();
+      const ring = page.getByRole("button", { name: /Dra i järnringen/ });
+      expect(await ring.count()).toBe(0);
+      await checkMap(4, 4);
+      await search.click();
+      await ring.waitFor();
+      await checkMap(5, 4);
+      await page.reload();
+      await atCliff();
+      await checkMap(5, 4);
+      await search.click();
+      await page.getByText("You find nothing new here.", { exact: true }).waitFor();
+      await ring.click();
+      const knock = page.getByText(/Någon knackar två gånger/);
+      await knock.first().waitFor();
+      await atCliff();
+      expect(await ways.count()).toBe(1);
+      await ways.filter({ hasText: "Gå tillbaka till vagnen" }).click();
+      await detour.waitFor();
+      expect(await page.locator(".play-top__time").textContent()).toContain("08:15");
     } finally {
       await page.close();
     }
