@@ -1192,6 +1192,7 @@ export function PlayableStoryboard({
               <label>
                 {t("psTravelRoute")}
                 <select
+                  aria-label={t("psTravelRoute")}
                   value={link.mapRouteId ?? ""}
                   onChange={(event) => patchLink({ mapRouteId: event.target.value || undefined })}
                 >

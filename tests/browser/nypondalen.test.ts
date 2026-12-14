@@ -279,7 +279,7 @@ it.skipIf(!chromium)(
       const trail = "Följ skogsstigen till vagnen";
       const links = page.locator(".storyboard-connection-list button");
       await links.filter({ hasText: trail }).click();
-      const route = page.getByLabel("Travel route", { exact: true });
+      const route = page.getByRole("combobox", { name: "Travel route", exact: true });
       const id = await route.inputValue();
       expect(id).toBeTruthy();
       expect(await route.locator("option:checked").textContent()).toContain("7 min");
