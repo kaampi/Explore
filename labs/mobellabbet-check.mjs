@@ -20,6 +20,39 @@ try{
   assert.equal(new Set(ids).size,10);
   const positions=()=>page.locator('[data-object]').evaluateAll(els=>els.map(el=>el.getAttribute('transform')));
   const start=await positions();
+  const storageKey='kaampi.mobellabb.1';
+  const roomState=()=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),storageKey);
+  const original=await roomState();
+  assert.deepEqual((await current()).furnitureSizeMeters,{width:3.6,depth:.9});
+  for(const [i,width,depth] of [[0,2.4,.65],[1,3,.8],[2,3.6,.9]]){
+    await page.selectOption('#size',String(i));
+    const meta=await current();
+    assert.deepEqual(meta.furnitureSizeMeters,{width,depth});
+    assert.equal(await page.textContent('#measure'),depth*100+' × '+width*100+' cm');
+    await page.reload();
+    assert.deepEqual(await current(),meta);
+    assert.deepEqual(await positions(),start);
+  }
+  const old=structuredClone(original);
+  old.items[4].y=old.items[5].y=352;
+  [[126,51],[150,252],[66,174],[66,253],[209,419]].forEach(([x,y],i)=>Object.assign(old.items[i+7],{x,y}));
+  delete old.items[8].size;
+  const loadRoom=async data=>{
+    await page.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify(s)),[storageKey,data]);
+    await page.reload();
+  };
+  await loadRoom(old);
+  assert.deepEqual(await roomState(),original);
+  old.items[8].x+=5;
+  old.items[8].finish=2;
+  await loadRoom(old);
+  old.items[8].size=0;
+  assert.deepEqual(await roomState(),old);
+  await page.selectOption('#size','2');
+  assert.deepEqual((await current()).furnitureSizeMeters,{width:3.6,depth:.9});
+  await page.click('#undo');
+  assert.deepEqual(await roomState(),old);
+  await page.click('#reset');
   for(const id of ids){
     await select(id);
     const meta=await current();
