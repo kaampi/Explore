@@ -1,3 +1,4 @@
+import { LandscapeSchema } from "./landscape";
 import { FurnitureSizeSchema } from "./interiorScale";
 import { FurnitureTypeSchema } from "./interiorFurniture";
 import { InteriorSchema } from "./interior";
@@ -21,6 +22,7 @@ export const DistanceScaleSchema = z.object({
 });
 export const WorldMapSchema = z
   .object({
+    landscape: LandscapeSchema.optional(),
     distanceScale: DistanceScaleSchema.optional(),
     minutesPerCell: z.number().positive().optional(),
     background: z

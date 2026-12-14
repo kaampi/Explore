@@ -1,3 +1,4 @@
+import { Landscape } from "../studio/Landscape";
 import { interiorScale } from "../../library/interiorScale";
 import { furnitureLayer } from "../../library/interiorFurniture";
 import { InteriorFurniture, InteriorOpening } from "../studio/InteriorSymbols";
@@ -146,6 +147,7 @@ function MapSurface({
         <g
           transform={`translate(400 300) scale(${floorScaleX} ${floorScaleY}) translate(-400 -300)`}
         >
+          {!model.level && model.map.landscape?.enabled && <Landscape data={model.map.landscape} />}
           {background && <SettlementWorldContext context={background} />}
           {[...model.nodes]
             .filter(terrain)
