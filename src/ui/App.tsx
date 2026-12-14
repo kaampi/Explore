@@ -31,6 +31,7 @@ import { startGatehouseExample } from "../scenarios/gatehouse";
 import type { ConversationCatalog } from "@persistence/ConversationSchema";
 import type { StudioResume } from "@persistence/IndexedDBRepository";
 import type { Session } from "@state/StateSchema";
+import type { EditorResume, MapVisit } from "./studio/mapVisit";
 import type { StudioView } from "./studio/types";
 import "./styles.css";
 import "./dice.css";
@@ -130,7 +131,7 @@ function SandboxApp() {
   );
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const live = useRef<Session | null>(null);
-  const [resume, setResume] = useState<StudioResume | null>(null);
+  const [resume, setResume] = useState<EditorResume | null>(null);
   const [catalog, setCatalog] = useState<ConversationCatalog>({
     entries: [],
     unreadable: 0,
@@ -227,7 +228,7 @@ function SandboxApp() {
   async function persistCurrent() {
     if (live.current) await repo.saveSession(live.current);
   }
-  async function startScene(next: Session) {
+  async function startScene(next: Session, visit?: MapVisit) {
     await action(async () => {
       await persistCurrent();
       const books = await repo.listLorebooks();
@@ -261,7 +262,7 @@ function SandboxApp() {
       } catch (err) {
         console.warn("Could not save the studio return point:", err);
       }
-      setResume(nextResume);
+      setResume(nextResume && visit ? { ...nextResume, mapVisit: visit } : nextResume);
       setLive(fresh);
       setGeneration((value) => value + 1);
       await refreshCatalog();
@@ -521,6 +522,15 @@ function SandboxApp() {
           repo={repo}
           onIdeas={() => navigate("ideas")}
           onStartGuidePlaytest={startScene}
+          onBackToMap={
+            resume?.mapVisit && resume.conversationId === session.id
+              ? (current) => {
+                  setLive(current);
+                  setResume({ ...resume, openStoryboard: true });
+                  openStudio("campaigns");
+                }
+              : undefined
+          }
           onOpenGuideStoryboard={({ campaignId, sceneId }) =>
             openGuideStoryboard(campaignId, sceneId)
           }
@@ -548,7 +558,7 @@ function SandboxApp() {
                 sessionId={UI_SESSION_ID}
                 repo={repo}
                 resume={resume}
-                onStart={(next) => report(startScene(next))}
+                onStart={(next, visit) => report(startScene(next, visit))}
               />
             </div>
           ) : view === "guide" ? (

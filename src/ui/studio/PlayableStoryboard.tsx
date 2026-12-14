@@ -12,7 +12,7 @@ import { PlacementPanel } from "../cutscenes/PlacementPanel";
 import { loadAudioLibrary } from "../audio/audioStorage";
 import { PRESET_THEMES } from "../themes/theme";
 import { CHECK_LEVELS } from "../../game/rules";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type {
   CampaignTemplate,
   CampaignScene,
@@ -99,6 +99,7 @@ export function PlayableStoryboard({
   library,
   initialStep = "scenes",
   initialSceneId,
+  selectSceneRef,
   renderAssist,
   reloadCampaign,
   saveFirst,
@@ -130,6 +131,7 @@ export function PlayableStoryboard({
   /** Which step to show first. */
   initialStep?: "scenes" | "connections" | "test";
   initialSceneId?: string | undefined;
+  selectSceneRef?: Ref<(id: string) => void>;
   /** Makes a place (and a world if there is none). Returns the place and the adventure to continue with. */
   onCreatePlace?: (
     name: string,
@@ -181,7 +183,9 @@ export function PlayableStoryboard({
   const [markedScenes, setMarkedScenes] = useState<ReadonlySet<string>>(new Set());
   const [step, setStep] = useState<"scenes" | "connections" | "test">(initialStep);
   const savedStart = savedAdventureStart(campaign);
-  const [testSceneId, setTestSceneId] = useState(savedStart?.id ?? campaign.scenes[0]?.id ?? "");
+  const [testSceneId, setTestSceneId] = useState(
+    initialSceneId && sceneId === initialSceneId ? sceneId : (savedStart?.id ?? sceneId),
+  );
   const [focus, setFocus] = useState<SceneField | "objective" | null>(null);
   const inspector = useRef<HTMLElement>(null);
   const layout = useRef<HTMLDivElement>(null);
@@ -397,6 +401,8 @@ export function PlayableStoryboard({
       setSavingFilm(false);
     }
   }
+
+  useImperativeHandle(selectSceneRef, () => selectScene);
 
   function selectScene(id: string, additive = false) {
     setCutsceneId("");

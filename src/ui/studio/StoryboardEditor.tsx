@@ -1,7 +1,12 @@
 import { useMemo, useRef, useState, type ComponentProps } from "react";
 import type { IndexedDBRepository } from "../../persistence/IndexedDBRepository";
-import type { RealmTemplate } from "../../library/LibrarySchema";
-import { adventureMapPlaces, chooseAdventureMap } from "../../library/adventureMap";
+import type { CampaignScene, RealmTemplate } from "../../library/LibrarySchema";
+import {
+  adventureMapPlaces,
+  chooseAdventureMap,
+  mapPlaceForScene,
+} from "../../library/adventureMap";
+import type { MapVisit } from "./mapVisit";
 import { describeOpenWorld, scaffoldIntoAdventure } from "../../library/worldScaffold";
 import { Modal } from "../components/Modal";
 import { useTranslate } from "../i18n/LanguageProvider";
@@ -15,8 +20,12 @@ export function StoryboardEditor({
   worlds,
   repo,
   onRefresh,
+  initialMapVisit,
+  onPlay,
   ...props
-}: ComponentProps<typeof PlayableStoryboard> & {
+}: Omit<ComponentProps<typeof PlayableStoryboard>, "onPlay"> & {
+  initialMapVisit?: MapVisit | undefined;
+  onPlay: (scene: CampaignScene, visit?: MapVisit) => void;
   onClose: () => void;
   error?: string | null;
   notice?: string | null;
@@ -25,7 +34,10 @@ export function StoryboardEditor({
   onRefresh?: () => Promise<unknown>;
 }) {
   const t = useTranslate();
-  const [mapOpen, setMapOpen] = useState(false),
+  const selectScene = useRef<((id: string) => void) | null>(null);
+  const [visit, setVisit] = useState(initialMapVisit);
+  const returnToMap = !!initialMapVisit && initialMapVisit.worldId === props.campaign.mapWorldId;
+  const [mapOpen, setMapOpen] = useState(returnToMap),
     [mapDirty, setMapDirty] = useState(false),
     [confirmMapClose, setConfirmMapClose] = useState(false),
     [refreshing, setRefreshing] = useState(false),
@@ -174,6 +186,14 @@ export function StoryboardEditor({
         )}
         <PlayableStoryboard
           {...props}
+          selectSceneRef={selectScene}
+          onPlay={(scene) => {
+            if (visit && visit.worldId === world?.id && visit.sceneId === scene.id && entries) {
+              const entry = mapPlaceForScene(scene, entries);
+              if (entry?.node.id === visit.nodeId) return onPlay(scene, visit);
+            }
+            onPlay(scene);
+          }}
           busy={props.busy || refreshing}
           places={entries ? entries.map((entry) => entry.place) : props.places}
           mapPlaces={entries}
@@ -203,6 +223,21 @@ export function StoryboardEditor({
             <WorldMapStudio
               repo={repo}
               initialWorldId={mapWorldId}
+              initialVisit={visit}
+              sceneLinks={
+                world && entries
+                  ? props.campaign.scenes.flatMap((scene) => {
+                      const entry = mapPlaceForScene(scene, entries);
+                      if (!entry) return [];
+                      return [{ nodeId: entry.node.id, id: scene.id, name: scene.name }];
+                    })
+                  : []
+              }
+              onOpenScene={(next) => {
+                setVisit(next);
+                selectScene.current?.(next.sceneId);
+                void closeMap();
+              }}
               onDirtyChange={setMapDirty}
               saveRef={mapSave}
             />

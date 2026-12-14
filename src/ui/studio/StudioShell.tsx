@@ -3,7 +3,8 @@ import { PlaceBlueprintStudio } from "./PlaceBlueprintStudio";
 import { FactionStudio } from "./FactionStudio";
 import { MapLibrary } from "./MapLibrary";
 import { LoreStudio } from "../lore/LoreStudio";
-import type { IndexedDBRepository, StudioResume } from "@persistence/IndexedDBRepository";
+import type { IndexedDBRepository } from "@persistence/IndexedDBRepository";
+import type { EditorResume, MapVisit } from "./mapVisit";
 import type { Session } from "@state/StateSchema";
 import type { StudioView } from "./types";
 import { CampaignStudio } from "./CampaignStudio";
@@ -30,8 +31,8 @@ export function StudioShell({
   onDirtyChange: (dirty: boolean) => void;
   sessionId: string;
   repo: IndexedDBRepository;
-  resume: StudioResume | null;
-  onStart: (session: Session) => void;
+  resume: EditorResume | null;
+  onStart: (session: Session, visit?: MapVisit) => void;
 }) {
   return (
     <CutsceneLibraryProvider repo={repo}>
