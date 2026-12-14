@@ -23,12 +23,29 @@ try{
     return Array.from(ctx.getImageData(0,0,c.width,c.height).data);
   });
   const delta=(a,b)=>a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0)/a.length;
+  // Default inn on plan 17. These patches exclude the house, street and minimap.
+  function patch(pixels,x,y,w,h){
+    const values=[];
+    for(let i=y;i<y+h;i++)values.push(...pixels.slice((i*240+x)*4,(i*240+x+w)*4));
+    return values;
+  }
+  const tree=p=>patch(p,90,32,12,12);
+  const fence=p=>patch(p,86,56,5,39);
+  const neighbour=p=>patch(p,3,44,25,48);
   const first=await snap();
   await step(2);
+  const aged=await snap();
   assert(await page.isHidden('#inspect'));
   assert(await page.isDisabled('#roof'));
   await step(1);
-  assert(delta(await snap(),first)>1,'Fire should change the building');
+  const burnt=await snap();
+  assert(delta(burnt,first)>1,'Fire should change the building');
+  assert(delta(tree(burnt),tree(first))>12,'Tree should show fire damage');
+  assert(delta(fence(burnt),fence(first))>10,'Fence should break');
+  assert(delta(tree(burnt),tree(aged))>12,'Greenery should return');
+  for(const image of [burnt,aged]){
+    assert(delta(neighbour(first),neighbour(image))<.1,'Next garden must not change');
+  }
   await step(0);
   assert(delta(await snap(),first)<.1,'The original view should be restored');
   await step(1);
@@ -52,6 +69,8 @@ try{
   await step(3);
   assert.equal(await page.inputValue('#roof'),'Halm');
   const day=await snap();
+  assert(delta(fence(day),fence(first))<6,'Rebuilding should repair the fence');
+  assert(delta(neighbour(first),neighbour(day))<.1,'Rebuilding must leave the neighbour alone');
   await page.click('[data-light="1"]');
   assert(delta(await snap(),day)>10,'Evening light should affect the map');
   await page.click('#next');
