@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bylabbet · Nypondalen | Kaampi Explore</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light dark;--bg:#f4efe4;--ink:#302f26;--accent:#37573c;--paper:#fffbf2;--edge:#cdc6b4}
+@media(prefers-color-scheme:dark){:root{--bg:#222720;--ink:#f6eedb;--accent:#49684b;--paper:#30362c;--edge:#616753}}
+body{margin:0 auto;padding:18px clamp(10px,2vw,28px) 25px;max-width:1160px;font:15px/1.35 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header,.viz-row,.form-check{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{margin-bottom:14px;justify-content:space-between}
+h1{font:normal clamp(26px,4vw,36px)/1.1 Georgia,serif;margin:0}
+small{display:block;font:600 11px/1.6 system-ui;letter-spacing:.17em;text-transform:uppercase}
+p{margin:0;font:italic 16px Georgia,serif}
+button,select{background:var(--paper);font:500 14px system-ui;color:inherit;border:1px solid var(--edge);padding:8px 13px;border-radius:6px;min-height:38px;cursor:pointer}
+button:hover,select:hover{border-color:currentColor}
+button[aria-pressed=true]{color:#fff8df;background:var(--accent);border-color:var(--accent)}
+input{accent-color:var(--accent);width:18px;height:18px;margin:0}
+.form-check,[data-stats]{margin-left:auto}
+canvas{cursor:crosshair;border-radius:6px}
+.text-small,.form-check{font-size:14px}
+.sr-only{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+@media(max-width:600px){.form-check,[data-stats]{margin-left:0}button,select{min-height:44px;font-size:16px}p{font-size:14px}}
+</style>
+</head>
+<body>
+<header><div><small>Kaampi Explore &nbsp; / &nbsp; Bylabbet</small><h1>Nypondalen</h1></div>
+<p>Välj ett hus på kartan. Tryck igen för en närbild.</p></header>
+<div id="nyponlab" lang="sv">
+  <div class="viz-row">
+    <button class="btn" type="button" data-stage="0">By</button>
+    <button class="btn" type="button" data-stage="1">Köping</button>
+    <button class="btn" type="button" data-stage="2">Stad</button>
+    <label class="form-check form-switch"><input type="checkbox" class="form-check-input"><span class="form-check-label">Tomter och entréer</span></label>
+  </div>
+  <div class="atlas"><canvas class="cursor-interaction" role="img"></canvas></div>
+  <div class="viz-row">
+    <button class="btn" type="button" data-prev aria-label="Föregående plan">←</button>
+    <span class="text-small tabular-nums" data-seed></span>
+    <button class="btn" type="button" data-next aria-label="Nästa plan">→</button>
+    <span class="text-small tabular-nums" data-stats aria-live="polite"></span>
+  </div>
+  <div class="viz-row">
+    <label class="form-label"><span class="sr-only">Välj fastighet</span><select class="form-select" aria-label="Välj fastighet"></select></label>
+    <button class="btn" type="button" data-zoom></button>
+    <button class="btn" type="button" data-roof title="Byt takmaterial på det valda huset"></button>
+    <span data-detail class="text-small" aria-live="polite"></span>
+  </div>
+</div>
+<style>
+#nyponlab{display:grid;gap:10px;min-width:0}
+#nyponlab .atlas{width:100%;aspect-ratio:1160/740;position:relative;min-width:0}
+#nyponlab canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
+</style>
+<script>
+(()=>{
+function randomSource(seed) {
+  let n = seed >>> 0;
+  return () => {
+    n = (Math.imul(n, 1664525) + 1013904223) >>> 0;
+    return n / 4294967296;
+  };
+}
+const W = 1160, H = 740, PI = Math.PI;
+const dist = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
+const offset = (p,a,x,y) => [p[0]+x*Math.cos(a)-y*Math.sin(a),p[1]+x*Math.sin(a)+y*Math.cos(a)];
+const local = (box,p) => offset([0,0],-box.a,p[0]-box.p[0],p[1]-box.p[1]);
+function corners({p,a,w,h}) {
+  return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>offset(p,a,i*w/2,j*h/2));
+}
+function contains(box,p,pad=0) {
+  const [x,y]=local(box,p);
+  return Math.abs(x)<=box.w/2+pad && Math.abs(y)<=box.h/2+pad;
+}
+// Separating-axis test on both sets of local axes.
+function overlaps(b,c,pad=0) {
+  const u=Math.abs(Math.cos(b.a-c.a)),v=Math.abs(Math.sin(b.a-c.a));
+  function hit(s,t) {
+    const [x,y]=local(s,t.p);
+    return 2*Math.abs(x)<s.w+u*t.w+v*t.h+2*pad &&
+           2*Math.abs(y)<s.h+v*t.w+u*t.h+2*pad;
+  }
+  return hit(b,c)&&hit(c,b);
+}
+function segment(p,q,width) {
+  return {p:[(p[0]+q[0])/2,(p[1]+q[1])/2],a:Math.atan2(q[1]-p[1],q[0]-p[0]),w:dist(p,q)+width,h:width};
+}
+function strips(line,width) {
+  return line.slice(1).map((p,i)=>segment(line[i],p,width));
+}
+function plan(seed) {
+  const r=randomSource(seed),j=(n)=>n*(r()*2-1);
+  const mid=[490+j(23),363+j(17)], [x,y]=mid;
+  const square={p:mid,a:0,w:152,h:104,name:'Brunnstorget',stage:0};
+  const quay={p:[1020,327],a:0,w:86,h:73,name:'Brotorget',stage:2};
+  const river=Array.from({length:85},(_,i)=>{
+    const t=i*10-50;
+    return [870+34*Math.sin((t-327)/84)+12*Math.sin((t-327)/44),t];
+  });
+  const west=[195+j(30),438+j(24)],north=[x-49+j(20),147+j(16)];
+  const turn=[x+200+j(15),y-13+j(10)],south=[x+17+j(14),578+j(22)];
+  const bend=[x-192+j(19),y-139+j(16)], east=[720+j(19),533+j(16)];
+  const roads=[
+    ['Landsvägen',0,24,[[-25,506+j(29)],west,[x-158,y+20],mid,turn,[792,327],[950,327],quay.p,[1185,302+j(18)]]],
+    ['Norrvägen',0,17,[mid,[x-6,y-111],north,[356+j(28),-25]]],
+    ['Södra vägen',0,16,[mid,[x+6,y+121],south,[x-50,766]]],
+    ['Garvargränd',1,12,[west,[west[0]+36,305+j(14)],bend,north]],
+    ['Vävargränd',1,11,[[x-158,y+20],[x-205,y-54],bend]],
+    ['Koppargatan',1,14,[turn,east,south]],
+    ['Kvarngatan',2,14,[north,[x+94,115+j(19)],[x+188,184+j(16)],turn]],
+    ['Äppelstigen',2,10,[[west[0]+36,0], [100,207+j(24)],[130,86+j(20)], [264,75+j(14)],north]],
+    ['Lindallén',2,12,[west,[246+j(24),571+j(12)],[369,614+j(20)],south]],
+    ['Bryggatan',2,13,[[1047,-25],[1004,160+j(23)],quay.p,[1050,493+j(22)],[999,765]]],
+  ].map(([name,stage,w,line])=>({name,stage,w,line}));
+  roads[7].line[0]=roads[3].line[1];
+  for(const road of roads){
+    const curved=[road.line[0]];
+    for(let i=1;i<road.line.length;i++){
+      const p=road.line[i-1],q=road.line[i],len=dist(p,q);
+      const a=Math.atan2(q[1]-p[1],q[0]-p[0]);
+      const bend=p[0]===792?0:j(Math.min(11,len*.062));
+      for(let k=1;k<5;k++)curved.push(offset(p,a,len*k/5,bend*Math.sin(PI*k/5)));
+      curved.push(q);
+    }
+    road.line=curved;
+  }
+  const barriers=[square,quay,...strips(river,64),...roads.flatMap(s=>strips(s.line,s.w))];
+  const lots=[];
+  function place(anchor,a,space,width,depth,street,role,stage) {
+    const lot={p:offset(anchor,a,0,-space-depth/2),a,w:width,h:depth};
+    if(corners(lot).some(([u,v])=>u<13||u>W-13||v<14||v>H-14))return false;
+    if(barriers.some(b=>overlaps(lot,b,0.3))||lots.some(b=>overlaps(lot,b,2)))return false;
+    const id=lots.length+1, key=seed*913+id*233;
+    const rand=randomSource(key),central=street==='Brunnstorget'||street==='Brotorget';
+    const wide=role==='Värdshus'||role==='Handelshus';
+    const w=width*(wide?.85:.64+rand()*.21);
+    const h=Math.min(depth*.55,wide?35:23+rand()*11);
+    const setback=central?4:6+rand()*Math.min(11,depth*.17);
+    const front=depth/2-setback;
+    const house={p:offset(lot.p,a,0,front-h/2),a,w,h};
+    const door=offset(lot.p,a,0,front);
+    const wing=(wide||rand()<.36)&&depth-h-setback>12;
+    const shed=!wing&&depth-h-setback>25&&rand()<.68;
+    const roleName=role||(street==='Garvargränd'||street==='Vävargränd'?'Verkstad':
+      street==='Bryggatan'?'Magasin':dist(mid,anchor)>325?'Gård':rand()<.4?'Stuga':'Bostadshus');
+    const roof=roleName==='Värdshus'?'Tegel':roleName==='Verkstad'?'Skiffer':
+      ['Tegel','Halm','Spån','Skiffer','Tegel','Spån'][Math.floor(randomSource(key+375)()*6)];
+    lots.push({...lot,id,key,stage,street,role:roleName,anchor,house,door,wing,shed,setback,roof});
+    return true;
+  }
+  // Square edges are frontage too. Leave room for each through street.
+  for(const s of [-1,1]) {
+    place([x+s*44,y-52],0,1,48,61,square.name,s===1?'Värdshus':'Bagare',0);
+    place([x+s*44,y+52],PI,1,48,60,square.name,s===1?'Handelshus':'Bostadshus',0);
+    for(const k of [-1,1])
+      place([x+s*76,y+k*36],s*PI/2,1,31,53,square.name,k<0?'Bod':'Stuga',0);
+  }
+  function candidates(stage) {
+    const list=[];
+    for(const road of roads.filter(s=>s.stage<=stage)){
+      for(let i=1;i<road.line.length;i++){
+        const p=road.line[i-1],q=road.line[i],len=dist(p,q);
+        const a=Math.atan2(q[1]-p[1],q[0]-p[0]);
+        for(const sign of [0,1])for(let t=10+r()*8;t<len-8;t+=10) {
+          const anchor=offset(p,a,t,0),d=dist(anchor,mid);
+          if(stage<2&&anchor[0]>810)continue;
+          const merchant=stage===2&&anchor[0]>930;
+          const score=(merchant?dist(anchor,quay.p)*1.5+84:d)+r()*105-(road.stage===stage?160:0);
+          list.push({anchor,a:a+sign*PI,road,score});
+        }
+      }
+    }
+    return list.sort((a,b)=>a.score-b.score);
+  }
+  for(const [stage,target] of [14,30,50].entries()) {
+    if(stage===2)for(const s of [-1,1])for(const k of [-1,1])
+      place([1020+s*26,327+k*36.5],k>0?PI:0,1,32,49,quay.name,s<0?'Bod':'Handelshus',2);
+    const queue=candidates(stage);
+    for(const compact of [false,true])for(const c of queue) {
+      if(lots.length>=target)break;
+      const {anchor,a,road}=c;
+      const w=compact?33:stage===0?62+j(10):49+j(10);
+      const h=compact?45:stage===0?83+j(13):64+j(13);
+      place(anchor,a,road.w/2+1,w,h,road.name,null,stage);
+    }
+  }
+  return {seed,roads,river,squares:[square,quay],lots};
+}
+function paint(c,world,stage,night=false) {
+  const {seed,squares,river}=world;
+  const lots=world.lots.filter(b=>b.stage<=stage),roads=world.roads.filter(s=>s.stage<=stage);
+  const plazas=squares.filter(s=>s.stage<=stage);
+  let rand=randomSource(seed+554);
+  const any=(a,b)=>a+rand()*(b-a),pick=a=>a[Math.floor(rand()*a.length)];
+  const ink='#493b2c',cream='#ffedbb',shade='rgba(52,37,22,.29)',dirt='#dabe8e';
+  c.lineCap=c.lineJoin='round';
+  function path(ps,fill,stroke,width=1,close=true) {
+    c.beginPath(); c.moveTo(...ps[0]);
+    for(let i=1;i<ps.length;i++)c.lineTo(...ps[i]);
+    if(close)c.closePath();
+    if(fill){c.fillStyle=fill;c.fill()}
+    if(stroke){c.lineWidth=width;c.strokeStyle=stroke;c.stroke()}
+  }
+  const line=(ps,col,w=1)=>path(ps,null,col,w,false);
+  function rect(x,y,w,h,col,edge,lw=1) {
+    c.fillStyle=col;c.fillRect(x,y,w,h);
+    if(edge){c.lineWidth=lw;c.strokeStyle=edge;c.strokeRect(x,y,w,h)}
+  }
+  function dot(x,y,r,col,edge,lw=1,ratio=1) {
+    c.beginPath();c.ellipse(x,y,r,r*ratio,0,0,2*PI);
+    c.fillStyle=col;c.fill();
+    if(edge){c.lineWidth=lw;c.strokeStyle=edge;c.stroke()}
+  }
+  function at(p,a,fn) {
+    c.save();c.translate(...p);c.rotate(a);fn();c.restore();
+  }
+  function irregular(x,y,r,col,edge,n=13) {
+    path(Array.from({length:n},(_,i)=>offset([x,y],2*PI*i/n,r*any(.76,1.14),0)),col,edge,.7);
+  }
+  rect(0,0,W,H,'#b8bd83');
+  for(let i=0;i<1900;i++)dot(rand()*W,rand()*H,any(4,77),pick(['#6e80340c','#ffdc7514','#536e5010','#f9de9914']),null,0,.68);
+  for(let i=0;i<23000;i++){
+    let x=rand()*W,y=rand()*H;
+    line([[x,y],[x+any(-1,2),y-any(.5,3)]],pick(['#4d54243b','#fff6bd70','#82874540']),any(.3,1));
+  }
+  const wet=strips(river,64);
+  const obstacles=[...wet,...plazas,...roads.flatMap(s=>strips(s.line,s.w)),...lots];
+  // Ploughed strips yield to the growing settlement.
+  for(const [x,y,a] of [[115,90,-.27],[175,641,.17],[1024,143,.2],[940,624,-.2],[595,70,-.14],[38,297,-.21],[708,684,.18],[320,585,.29],[266,117,-.39],[688,170,.15],[1050,480,.31]]){
+    for(let i=-1;i<2;i++){
+      const box={p:offset([x,y],a,0,i*54),w:159,h:50,a};
+      if(obstacles.some(o=>overlaps(o,box,8)))continue;
+      rand=randomSource(seed+x*837+i*128);
+      obstacles.push(box);
+      at(box.p,a,()=>{
+        path([[-80,-25],[78,-23],[79,25],[-75,24]],pick(['#caa95c','#cdb76c','#be9957','#a2aa57']),'#88773c',1);
+        for(let t=-74;t<77;t+=4){
+          line([[t,-21],[t+any(0,4),21]],'#544a2547',1.3);
+          line([[t-1,-21],[t+1,21]],'#ffdd8177',1);
+        }
+      });
+    }
+  }
+  rand=randomSource(seed+1248);
+  for(const [col,w] of [['#72814e',60],['#99885e',55],['#e1cc91',51],['#3e665e',47],['#6fa59a',44],['#659995',35],['#538989',22]])line(river,col,w);
+  for(let i=1;i<river.length-1;i++){
+    const [x,y]=river[i],q=river[i+1],a=Math.atan2(q[1]-y,q[0]-x);
+    for(let k=0;k<8;k++){
+      const t=any(-21,21);
+      line([offset([x,y],a,0,t),offset([x,y],a,any(2,10),t+.6)],'#e5ffdf78',any(.3,1.2));
+    }
+    for(const s of [-1,1]) {
+      const p=offset([x,y],a,any(0,10),s*any(23,29));
+      irregular(...p,any(1,4),pick(['#747d46','#a7a36f','#91935e','#d4c591']),shade,7);
+    }
+  }
+  for(const [col,extra] of [['#80723f52',7],['#b59a68',2],['#dfc596',0]]){
+    for(const s of roads)line(s.line,col,s.w+extra);
+  }
+  for(const s of roads){
+    for(let i=1;i<s.line.length;i++){
+      const p=s.line[i-1],q=s.line[i],a=Math.atan2(q[1]-p[1],q[0]-p[0]);
+      for(const side of [-.23,.23])line([offset(p,a,0,s.w*side),offset(q,a,0,s.w*side)],'#92734c42',1.4);
+      for(let k=0;k<dist(p,q)*.6;k++){
+        dot(...offset(p,a,rand()*dist(p,q),any(-.53,.53)*s.w),any(.25,1.2),pick(['#84644260','#ffedb37a']),null,0,.64);
+      }
+    }
+  }
+  function well(x,y) {
+    dot(x+4,y+5,12,shade);
+    dot(x,y,11,'#aba088',ink,1.5);
+    for(let t=0;t<2*PI;t+=PI/6)line([offset([x,y],t,7,0),offset([x,y],t,10,0)],ink,.9);
+    dot(x,y,7,'#305455',ink);dot(x+1,y+2,4.7,'#659895');
+    line([[x-12,y],[x+12,y]],ink,3.8);line([[x-12,y-1],[x+12,y-1]],'#e4b46a',1.3);
+    for(const side of [-1,1])rect(x+side*10-1.6,y-2,3.3,4,'#a4723d',ink);
+  }
+  for(const sq of plazas) at(sq.p,0,()=>{
+    rand=randomSource(seed+392+sq.stage);
+    const w=sq.w/2,h=sq.h/2;
+    rect(-w,-h,2*w,2*h,dirt);
+    for(let i=-h+3;i<h-3;i+=5)for(let k=-w+4+(i%2===0?2:0);k<w-4;k+=8)
+      rect(k,i,any(5,7.5),any(3,4.6),pick(['#ae8b5e46','#ffeecc56','#ffeccc35','#8e684332']));
+    if(!sq.stage)well(-20,-19);
+    for(const s of [-1,1]){
+      const x=sq.stage?-20:27,y=s*(h-20);
+      rect(x-9,y-4,27,17,shade);
+      rect(x-12,y-8,24,16,cream,ink);
+      for(let i=0;i<24;i+=8)rect(x-12+i,y-8,4,16,s>0?'#ab4930':'#52787a');
+      rect(x-12,y,24,8,'#3b251f3d');line([[x-12,y],[x+12,y]],ink,.9);
+    }
+  });
+  at([870,327],0,()=>{
+    rect(-50,-16,100,35,shade);
+    for(let i=-50;i<50;i+=5)rect(i,-15,5,30,pick(['#af7644','#c6925f','#b58450']),ink,.7);
+    for(const s of [-1,1]){
+      rect(-52,14*s-1.5,104,3,'#905e32',ink);
+      for(let i=-50;i<=50;i+=20)dot(i,s*14,2.4,'#d7ad71',ink);
+    }
+  });
+  function tree(x,y,r) {
+    dot(x+r*.36,y+r*.48,r*1.03,shade);
+    const type=pick([['#445736','#748647','#a2ac5d','#c4c571'],['#374e3a','#577348','#899854','#adba6d'],['#595f35','#8c8d3f','#b1ac4c','#d6c96f']]);
+    irregular(x,y,r*1.08,type[0],'#41492c',20);
+    for(let i=0;i<10;i++){
+      const a=i*PI/5;
+      irregular(...offset([x,y],a,r*.62,0),r*any(.35,.52),type[i<4?0:1],'#293a244f',9);
+    }
+    irregular(x-r*.16,y-r*.12,r*.8,type[1],null);
+    for(let i=0;i<17;i++){
+      const a=any(0,PI*2),[u,v]=offset([x-r*.18,y-r*.22],a,rand()*r*.71,0);
+      dot(u,v,any(.09,.26)*r,type[i%4===0?3:2],null,0,.85);
+    }
+  }
+  rand=randomSource(seed+945);
+  const trees=[];
+  for(let i=0;i<78;i++){
+    const x=rand()*W,y=rand()*H;
+    if(dist([x,y],squares[0].p)<225)continue;
+    for(let k=0;k<21;k++){
+      const p=offset([x,y],rand()*PI*2,rand()*91,0),r=any(6,19);
+      if(trees.some(t=>dist(t.p,p)<(t.r+r)*.68))continue;
+      trees.push({p,r});
+    }
+  }
+  trees.sort((a,b)=>a.p[1]-b.p[1]).forEach(t=>{
+    if(obstacles.some(b=>contains(b,t.p,t.r+2)))return;
+    rand=randomSource(seed+Math.floor(t.p[0]*700+t.p[1]));
+    tree(...t.p,t.r);
+  });
+  function fence(p,q) {
+    line([p,q],shade,3);line([p,q],'#785539',1.7);line([p,q],'#dda05f',.73);
+    const n=Math.ceil(dist(p,q)/10);
+    for(let i=0;i<=n;i++)dot(p[0]+(q[0]-p[0])*i/n,p[1]+(q[1]-p[1])*i/n,1.1,'#c09052',ink,.65);
+  }
+  for(const b of lots) {
+    rand=randomSource(b.key+654);
+    const w=b.w/2,h=b.h/2;
+    at(b.p,b.a,()=>{
+      rect(-w,-h,b.w,b.h,pick(['#dabb7d80','#cfb77b90','#c6996060','#f5cd9390']));
+      const gap=b.h-b.setback-b.house.h;
+      if(!b.wing&&gap>14) {
+        const ww=b.shed?w-3:b.w-10;
+        rect(-w+4,-h+4,ww,gap-7,'#956a48');
+        for(let i=-w+6;i<-w+ww+3;i+=4){
+          line([[i,-h+6],[i,-h+gap-5]],'#b79760',2.4);
+          for(let k=-h+6;k<-h+gap-5;k+=4)dot(i,k,1.6,pick(['#496536','#8da446','#74832f']));
+        }
+      }
+      fence([-w,-h],[w,-h]);
+      for(const s of [-1,1])fence([s*w,-h],[s*w,h-2]);
+      if(b.setback>10)for(const s of [-1,1])fence([s*w,h-2],[s*7,h-2]);
+      if(b.wing||gap<15)tree(-w+6,-h+6,5.6);
+      if(b.wing&&w>21)tree(w-7,-h+7,5.2);
+    });
+    line([b.door,b.anchor],'#91663462',8);line([b.door,b.anchor],'#e8c99a',6);
+  }
+  function roof(p,a,w,h,palette,hip,chimney) {
+    const l=-w/2,t=-h/2,d=hip?Math.min(h*.38,w*.26):0;
+    const poly=[[l,t],[-l,t],[-l,-t],[l,-t]];
+    at(offset(p,0,4.5,6),a,()=>path(poly,shade,shade,3));
+    at(p,a,()=>{
+      rect(l-1,t-1,w+2,h+2,'#674429',ink,1.2);
+      const ridgeL=[l+d,0],ridgeR=[-l-d,0];
+      const faces=[[poly[0],poly[1],ridgeR,ridgeL],[poly[1],poly[2],ridgeR],[poly[2],poly[3],ridgeL,ridgeR],[poly[3],poly[0],ridgeL]];
+      faces.forEach((face,i)=>{
+        if(!d&&i%2)return;
+        const theta=a+i*PI/2;
+        const bright=Math.cos(theta+PI/4);
+        path(face,palette[bright>.08?0:1],ink,.85);
+        c.save();c.beginPath();for(const pt of face)c.lineTo(...pt);c.closePath();c.clip();c.rotate(i*PI/2);
+        const e=(i%2?w:h)/2,f=(i%2?h:w)/2;
+        if(palette===straw){
+          for(let u=-f;u<f;u+=.65){
+            line([[u,-e],[u+any(-.6,.6),-any(0,e*.72)]],pick(['#57331580','#ffdf9077']),.48);
+            line([[u,0],[u+.25,-rand()*e]],'#ffee9980',.38);
+          }
+          for(let k=3;k<e;k+=6)line([[-f,-k],[f,-k]],'#6b431b99',.65);
+        }else{
+          const step=palette===wood?4.7:palette===slate?2.45:3.2;
+          for(let k=0;k<e;k+=step){
+            line([[-f,-k],[f,-k]],'#38231c80',.62);
+            line([[-f,-k-.65],[f,-k-.65]],'#fff0ae66',.5);
+            for(let u=-f+any(0,3);u<f;u+=palette===wood?any(1.7,2.8):any(3,5)){
+              line([[u,-k],[u+.25,-k-step]],'#3e241e70',.47);
+              if(rand()<.4)rect(u+.3,-k-step+.3,1.8,step-.8,pick(['#ffc88433','#150e0f22']));
+            }
+          }
+        }
+        c.restore();
+      });
+      line([ridgeL,ridgeR],ink,2.7);line([ridgeL,ridgeR],palette[2],1.45);
+      if(chimney) {
+        const cx=w*.21,cy=-h*.16;
+        const s=offset([cx,cy],-a,3.5,4.5);
+        line([[cx,cy],s],shade,5);
+        rect(cx-2.7,cy-2.7,5.4,5.4,'#dfc098',ink,.86);
+        rect(cx-1.5,cy-1.5,3,3,'#423633');
+      }
+    });
+  }
+  const tile=['#d57948','#91432e','#ffc17f'],slate=['#84949a','#45515a','#b5bfc2'];
+  const straw=['#d6a957','#966432','#ffdc85'],wood=['#ad7250','#72452e','#e7ac6e'];
+  for(const b of lots) {
+    rand=randomSource(b.key+375);
+    const {w,h,p,a}=b.house;
+    const palette=({Tegel:tile,Halm:straw,Spån:wood,Skiffer:slate})[b.roof];
+    if(b.wing) {
+      const d=b.h-h-b.setback-3;
+      roof(offset(p,a,w*.12,-(h+d)/2+1),a+PI/2,d+4,w*.42,palette,false,false);
+    }
+    if(b.shed)roof(offset(b.p,a,b.w*.23,-b.h/2+11),a,b.w*.37,14,wood,false,false);
+    at(b.door,a,()=>{
+      rect(-5,-1,10,5,'#be9564',ink,.9);
+      line([[-5,2],[5,2]],ink,.6);
+    });
+    roof(p,a,w,h,palette,b.id%3!==0,b.role!=='Magasin');
+    if(b.role==='Värdshus'||b.role==='Handelshus')roof(offset(b.door,a,0,-1),a,14,9,palette,false,false);
+  }
+  const vignette=c.createRadialGradient(W/2,H/2,170,W/2,H/2,680);
+  vignette.addColorStop(0,'#ffecaa08');vignette.addColorStop(1,'#42290038');
+  rect(0,0,W,H,vignette);
+  if(night)rect(0,0,W,H,'#142d464d');
+}
+const root=document.getElementById('nyponlab');
+const el=s=>root.querySelector(s), map=el('canvas'), ctx=map.getContext('2d');
+const stages=[...root.querySelectorAll('[data-stage]')],plots=el('input'), homes=el('select');
+const detail=el('[data-detail]'), zoom=el('[data-zoom]'), roofButton=el('[data-roof]');
+const base=document.createElement('canvas'), palette=['Spån','Tegel','Skiffer','Halm'];
+base.width=W*2.5; base.height=H*2.5;
+const pen=base.getContext('2d');
+const mode=matchMedia('(prefers-color-scheme: dark)');
+let stage=1,world,selection,close=false,bounds,changed={};
+const available=()=>world.lots.filter(t=>t.stage<=stage);
+function rebuild() {
+  pen.setTransform(2.5,0,0,2.5,0,0);
+  paint(pen,world,stage,mode.matches);
+  render();
+}
+function render() {
+  const b=selection;
+  const scale=close?4.7:1, w=W/scale,h=H/scale;
+  const l=Math.max(0,Math.min(W-w,b.p[0]-w/2)),t=Math.max(0,Math.min(H-h,b.p[1]-h/2));
+  bounds={l,t,w,h};
+  const cssWidth=map.clientWidth||850;
+  const ratio=Math.min(3,Math.max(1.5,window.devicePixelRatio||1));
+  map.width=Math.round(cssWidth*ratio); map.height=Math.round(map.width*H/W);
+  ctx.setTransform(map.width/w,0,0,map.height/h,-l*map.width/w,-t*map.height/h);
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(base,0,0,W,H);
+  const unit=w/cssWidth;
+  function outline(lot,color,width) {
+    ctx.beginPath();for(const p of corners(lot))ctx.lineTo(...p);
+    ctx.closePath();ctx.strokeStyle=color;ctx.lineWidth=width*unit;ctx.stroke();
+  }
+  if(plots.checked) {
+    ctx.fillStyle=mode.matches?'#111f3196':'#fff4d880';
+    ctx.fillRect(0,0,W,H);
+    for(const k of available()) {
+      outline(k,mode.matches?'#ffe5ac':'#463629',1.25);
+      ctx.strokeStyle=mode.matches?'#7ceaff':'#006375';
+      ctx.lineWidth=Math.max(2*unit,2.4);ctx.beginPath();ctx.moveTo(...k.door);ctx.lineTo(...k.anchor);ctx.stroke();
+      ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.arc(...k.door,Math.max(2.6*unit,2.4),0,2*PI);ctx.fill();
+    }
+  }
+  outline(b,'#342919',4);outline(b,'#fff2b6',2);
+  zoom.textContent=close?'Översikt':'Närbild';
+  zoom.setAttribute('aria-pressed',String(close));
+  homes.value=b.id;
+  roofButton.textContent='Tak · '+b.roof.toLowerCase();
+  const stats=available().length+' tomter · '+world.roads.filter(s=>s.stage<=stage).length+' gator · '+(stage===2?'2':'1')+' torg';
+  el('[data-stats]').textContent=stats;
+  detail.textContent=b.street+' · '+(b.wing?'med tillbyggnad':b.shed?'med uthus':'med gårdsplan');
+  map.setAttribute('aria-label','Nypondalen, '+stats+'. Vald tomt '+b.id+', '+b.role+' vid '+b.street+'.');
+}
+function setStage(value) {
+  stage=value;
+  const active=available();
+  if(!selection||selection.stage>stage)selection=active.find(b=>b.role==='Värdshus')||active[0];
+  homes.replaceChildren(...active.map(b=>new Option(b.id+' · '+b.role,b.id)));
+  stages.forEach((s,i)=>s.setAttribute('aria-pressed',String(stage===i)));
+  el('[data-seed]').textContent='Plan '+world.seed;
+  rebuild();
+}
+function save() {
+  if(window.openai?.setWidgetState)window.openai.setWidgetState({
+    modelContent:{plan:world.seed,storlek:stages[stage].textContent,tomt:selection.id},
+    privateContent:{stage,close,plots:plots.checked,changed}
+  }).catch(()=>{});
+}
+function restore(state) {
+  const d=state?.modelContent,ui=state?.privateContent;
+  const seed=Number.isInteger(d?.plan)&&d.plan>=1&&d.plan<=9999?d.plan:17;
+  world=plan(seed);
+  changed={};
+  for(const b of world.lots)if(palette.includes(ui?.changed?.[b.id]))changed[b.id]=b.roof=ui.changed[b.id];
+  selection=world.lots.find(b=>b.id===d?.tomt);
+  close=ui?.close===true;plots.checked=ui?.plots===true;
+  setStage([0,1,2].includes(ui?.stage)?ui.stage:1);
+}
+stages.forEach((s,i)=>s.onclick=()=>{close=false;setStage(i);save()});
+el('[data-next]').onclick=()=>{
+  world=plan(world.seed%9999+1);selection=null;changed={};close=false;setStage(stage);save();
+};
+el('[data-prev]').onclick=()=>{
+  world=plan(world.seed===1?9999:world.seed-1);selection=null;changed={};close=false;setStage(stage);save();
+};
+plots.onchange=()=>{render();save()};
+zoom.onclick=()=>{close=!close;render();save()};
+roofButton.onclick=()=>{
+  const b=selection;
+  changed[b.id]=b.roof=palette[(palette.indexOf(b.roof)+1)%palette.length];
+  rebuild();save();
+};
+homes.onchange=()=>{selection=world.lots.find(t=>t.id===Number(homes.value));render();save()};
+map.onclick=e=>{
+  const box=map.getBoundingClientRect();
+  const p=[bounds.l+bounds.w*(e.clientX-box.left)/box.width,bounds.t+bounds.h*(e.clientY-box.top)/box.height];
+  const nearest=available().sort((a,b)=>dist(p,a.house.p)-dist(p,b.house.p));
+  const b=nearest.find(o=>contains(o,p))||nearest.find(o=>contains(o,p,Math.min(16,bounds.w/box.width*9)));
+  if(b){if(b===selection)close=!close;selection=b}
+  else if(close)close=false;
+  else return;
+  render();save();
+};
+restore(window.openai?.widgetState);
+window.addEventListener('openai:set_globals',ev=>{
+  const state=ev.detail?.globals?.widgetState;
+  if(state&&state.modelContent?.plan)restore(state);
+});
+new ResizeObserver(render).observe(map.parentElement);
+mode.addEventListener('change',rebuild);
+})();
+</script>
+</body>
+</html>
