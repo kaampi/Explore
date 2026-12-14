@@ -60,6 +60,9 @@ input{width:18px;height:18px;margin:0;accent-color:var(--fir)}
 @media(max-width:400px){.brand svg{display:none}h1{font-size:23px}.brand small{font-size:8px}button,select{font-size:13px}.toolbar strong{font-size:16px}.actions button{font-size:13px}#shelf button{font-size:10px}.toolbar .row{width:100%}.toolbar strong{display:none}}
 
 [hidden]{display:none!important}
+@media(min-width:1101px){#shelf{grid-template-columns:repeat(11,minmax(0,1fr))}}
+@media(min-width:681px) and (max-width:1100px){#shelf{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:680px){#shelf{grid-template-columns:repeat(4,minmax(0,1fr))}}
 #room{touch-action:pinch-zoom}
 #room.playing [data-object],#room.playing [data-play]{cursor:pointer}
 #room.playing{touch-action:auto}
@@ -107,7 +110,7 @@ main[data-zone]{max-width:calc(var(--room-width) + clamp(315px,30vw,420px) + 18p
 #night{font-weight:550}
 #legend{color:#305567}
 #placeName{width:100%;margin-bottom:8px}
-@media(max-width:850px){.playingMode #editorSection{display:none}aside{min-width:0}#shelf{grid-template-columns:repeat(5,minmax(0,1fr))}#shelf svg{height:42px}
+@media(max-width:850px){.playingMode #editorSection{display:none}aside{min-width:0}#shelf svg{height:42px}
 #editTools,.toolbar .row{flex-wrap:wrap;width:auto}#toolbar{gap:7px}#preview{max-height:106px}#room{border-radius:8px}
 #toolbar .switches button{padding:7px 10px}.brand{gap:8px}#actionsMode button{min-width:72px}}
 @media(max-width:580px){header{gap:10px}#toolbar .row{width:100%;justify-content:space-between}#overlayLabel{font-size:12px;gap:4px}.brand svg{display:block}#actionsMode{width:100%}#actionsMode button{flex:1}#playTools{width:100%}.toolbar #editTools{gap:6px}#toolbar{margin:8px 0}#room{position:relative}#playDescription,#feedback{font-size:16px}}
@@ -281,6 +284,19 @@ register({id:'table',type:'table',name:'Matbord',w:160,h:90,action:'Dukat bord',
     s+=both(i=>both(j=>dish(i*43,j*26,i*j*23)+cup(i*61,j*18)))+candle(0,0);
   }
   return s;
+}});
+register({id:'bench',type:'chair',name:'Träbänk',w:160,h:42,
+  sizes:[{w:100,h:42},{w:130,h:42},{w:160,h:42}],action:'Snidad kant',draw(g){
+  const end=g.w/2-1,leg=end-17;
+  const trestles=both(i=>at(i*leg,0,0,
+    rect(-7,-20,14,40,g.lo,ink,1.8,2)+line(-5,-19,5,-19,g.hi,1.6)));
+  const seat=plank(g,-end,-16,2*end,32,2)+
+    both(i=>both(j=>dot(i*leg,j*8,2.4,g.lo,ink,.85)+dot(i*leg-.3,j*8-.4,1.3,g.hi)));
+  if(!g.on)return trestles+seat;
+  const edge=both(i=>at(0,i*12,0,
+    both(j=>line(j*7,0,j*(leg-6),0,g.lo,1.6)+gem(j*(leg-6),0,3,2,g.lo))+
+    gem(0,0,6,2.6,g.lo)+gem(0,0,2.5,1.3,cream)));
+  return trestles+seat+edge;
 }});
 register({id:'chair',type:'chair',name:'Karmstol',w:85,h:85,action:'Sittdyna',draw(g){
   const fabric=finishes.textile[g.seed%3];
@@ -486,7 +502,7 @@ function make(id,uid,x,y,area,turn=0,on=assets.get(id).defaultOn){
 function starter(){
   const initial=[
     ['counter',250,210,'hall',1],['table',419,241,'hall'],
-    ['chair',362,147,'hall'],['chair',472,147,'hall'],['chair',362,333,'hall',2],['chair',472,333,'hall',2],
+    ['bench',419,162,'hall'],['bench',419,320,'hall',2],
     ['fireplace',418,61,'hall'],['barrel',63,66,'hall',0,false],['barrel',145,66,'hall'],
     ['bookcase',106,156,'hall'],['lamp',308,425,'hall'],['lamp',555,70,'hall'],
     ['barrel',351,77,'wine',0,false],['barrel',430,77,'wine',0,false],['barrel',509,77,'wine'],
@@ -495,7 +511,7 @@ function starter(){
     ['bed',84,132,'seven'],['bookcase',211,100,'seven',1],
     ['lamp',190,192,'seven']
   ];
-  return {night:false,level:0,selected:1,
+  return {version:2,night:false,level:0,selected:1,
     rooms:{
       hall:{name:'Skänksalen',text:'Elden knäpper i Nyponrosens härd. Värden säger att det bara finns sex rum. Varför står det då en sjua på nyckelskåpet?'},
       wine:{name:'Vinförrådet',text:'Här luktar det våt sten och ek. Vid tunnorna syns märken efter något tungt som släpats över golvet.'},
@@ -565,7 +581,25 @@ function validate(s){
     s.items.some(o=>o.uid===s.selected&&onFloor(o,s.level))&&!s.items.some(o=>conflict(o,s.items));
 }
 let state=starter(),game=null,drag=null,ghost=false;
-try{const saved=JSON.parse(localStorage.getItem(storeKey));if(validate(saved))state=saved}catch{}
+// Keep custom seating. Only replace the original quartet at the original table.
+function upgradeSeating(saved){
+  if(saved.version)return saved;
+  const old={...saved,version:2};
+  const chairs=[[362,147,0],[472,147,0],[362,333,2],[472,333,2]];
+  const original=chairs.every(([x,y,t],i)=>{
+    const chair=saved.items.find(o=>o.uid===i+5);
+    return chair&&Object.entries(make('chair',i+5,x,y,'hall',t)).every(([k,v])=>chair[k]===v);
+  });
+  if(!original||!saved.items.some(o=>o.uid===4&&o.id==='table'&&o.area==='hall'&&o.x===419&&o.y===241&&o.turn===0))return old;
+  const items=saved.items.filter(o=>o.uid<5||o.uid>8);
+  items.splice(4,0,...starter().items.filter(o=>o.id==='bench'));
+  const selected=({5:5,6:5,7:6,8:6})[saved.selected]||saved.selected;
+  const next={...old,items,selected};
+  if(!validate(next))return old;
+  undo.push(JSON.stringify(old));
+  return next;
+}
+try{const saved=JSON.parse(localStorage.getItem(storeKey));if(validate(saved))state=upgradeSeating(saved)}catch{}
 const chosen=()=>state.items.find(i=>i.uid===state.selected);
 const getRoute=id=>state.items.find(o=>o.id===id);
 const serial=()=>JSON.stringify(state);
