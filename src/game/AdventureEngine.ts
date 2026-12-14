@@ -243,6 +243,7 @@ export type SceneWay = {
   id: string;
   label: string;
   toSceneId: string;
+  mapRouteId?: string;
   /** Travel time in minutes, when the way has one. */
   minutes?: number;
   /**
@@ -290,6 +291,7 @@ export function sceneWays(session: Session): SceneWay[] {
         id: link.id,
         label: link.label || run.scenes.find((s) => s.id === link.toSceneId)!.name,
         toSceneId: link.toSceneId,
+        ...(link.mapRouteId ? { mapRouteId: link.mapRouteId } : {}),
         ...(link.minutes !== undefined ? { minutes: link.minutes } : {}),
         status: shut === undefined ? ("available" as const) : doorState(doors[shut]),
         ...(shut !== undefined ? { blockedBy: doors[shut]?.name ?? shut } : {}),

@@ -1,3 +1,4 @@
+import { pinSceneRoutes } from "../library/sceneRoutes";
 import { authorThemeFor } from "./authorTheme";
 import { BASIC_RULESET } from "../library/basicRuleset";
 import type { EncounterGame } from "../game/EncounterSchema";
@@ -199,7 +200,7 @@ export function startPlayableCampaign(
         title: campaign.name,
         currentSceneId: scene.id,
         scenes,
-        links: campaign.sceneLinks,
+        links: pinSceneRoutes(campaign.sceneLinks, scenes, world?.worldMap),
         cutscenes: campaign.cutscenes,
         cutsceneFilms: referencedFilms(campaign.cutscenes, campaign.cutsceneFilms ?? []),
         goal: campaign.goal,

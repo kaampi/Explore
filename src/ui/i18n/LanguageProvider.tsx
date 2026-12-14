@@ -1302,6 +1302,10 @@ const labels = {
     psMissingScene: "Missing scene",
     psTo: "To",
     psWhatThePlayerChooses: "What the player chooses",
+    psTravelRoute: "Travel route",
+    psNoRoute: "No map connection",
+    psMissingRoute: "Route unavailable. Choose a new route or remove the connection.",
+    psRouteHint: "Choose an open route with a travel time. Edit the time in Map Studio.",
     psWithNoConditionsThis:
       "With no conditions, this connection is available on arrival in the starting scene.",
     psMoreConditionsConsequences: "More conditions & consequences",
@@ -2582,6 +2586,10 @@ const labels = {
     psMissingScene: "Scen saknas",
     psTo: "Till",
     psWhatThePlayerChooses: "Vad spelaren väljer",
+    psTravelRoute: "Färdväg",
+    psNoRoute: "Ingen kartkoppling",
+    psMissingRoute: "Rutten saknas eller är stängd. Byt rutt eller ta bort kopplingen.",
+    psRouteHint: "Välj en öppen rutt med restid. Du ändrar tiden i kartstudion.",
     psWithNoConditionsThis:
       "Utan villkor finns den här kopplingen tillgänglig vid ankomsten till startscenen.",
     psMoreConditionsConsequences: "Fler villkor och följder",
@@ -3866,6 +3874,10 @@ const labels = {
     psMissingScene: "Scene mangler",
     psTo: "Til",
     psWhatThePlayerChooses: "Hva spilleren velger",
+    psTravelRoute: "Reiserute",
+    psNoRoute: "Ingen kartkobling",
+    psMissingRoute: "Ruten mangler eller er stengt. Bytt rute eller fjern koblingen.",
+    psRouteHint: "Velg en åpen rute med reisetid. Du endrer tiden i kartstudioet.",
     psWithNoConditionsThis:
       "Uten vilkår er denne koblingen tilgjengelig ved ankomst til startscenen.",
     psMoreConditionsConsequences: "Flere vilkår og følger",

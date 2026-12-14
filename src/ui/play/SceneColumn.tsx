@@ -76,6 +76,7 @@ export function SceneColumn({
     closed: "pvDoorClosed",
     blocked: "pvDoorBlocked",
   } as const;
+  const routes = ways.filter((way) => way.mapRouteId && way.status === "available");
   const things = thingsHere(game);
   const open = things.find((thing) => thing.id === openThing);
   if (collapsed && !inPanel)
@@ -224,6 +225,26 @@ export function SceneColumn({
           {mapOpen && (
             <Modal title={t("pvShowMap")} onClose={() => setMapOpen(false)} wide>
               {mapView}
+              {routes.length > 0 && (
+                <section className="play-scene__part">
+                  <h3>{t("pvFromHere")}</h3>
+                  {routes.map((way) => (
+                    <button
+                      type="button"
+                      className="play-scene__way"
+                      key={way.id}
+                      disabled={busy}
+                      onClick={() => {
+                        setMapOpen(false);
+                        onGo(way.id);
+                      }}
+                    >
+                      <span>{way.label}</span>
+                      {way.minutes && <small>{formatTravelTime(way.minutes)}</small>}
+                    </button>
+                  ))}
+                </section>
+              )}
               <button
                 type="button"
                 className="ui-button ui-button--quiet"
