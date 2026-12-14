@@ -68,7 +68,8 @@ it.skipIf(!chromium)(
       await map.locator('g[aria-label="Den övergivna vagnen"]').press("Enter");
       const name = map.locator(".world-map__inspector").getByLabel("Name", { exact: true });
       await name.fill("Den välta vagnen");
-      for (let i = 0; i < 6; i++) await button("Zoom in").click();
+      const zoomIn = map.getByRole("button", { name: "Zoom in", exact: true });
+      for (let i = 0; i < 6; i++) await zoomIn.click();
       const viewport = map.locator(".world-map__viewport");
       const readView = () =>
         viewport.evaluate((el: HTMLElement) => [el.scrollLeft, el.scrollTop, el.scrollWidth]);
@@ -83,7 +84,7 @@ it.skipIf(!chromium)(
       expect(await page.locator('[aria-label="Start from"]').inputValue()).toBe(target.id);
       await button("Test this scene →").click();
       await page.locator(".play-view").waitFor();
-      await page.getByText(wagon.arrival, { exact: false }).first().waitFor();
+      expect(await page.locator(".play-top__place").textContent()).toBe(wagon.name);
       await button("Back to map").click();
       await name.waitFor();
       expect(await name.inputValue()).toBe("Den välta vagnen");
