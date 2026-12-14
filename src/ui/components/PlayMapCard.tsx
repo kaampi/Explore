@@ -166,6 +166,7 @@ function MapSurface({
               return (
                 <path
                   key={r.id}
+                  data-map-route={r.id}
                   d={openRoutePath(routePoints(r, a, b))}
                   fill="none"
                   stroke={r.type === "boat" || r.type === "ferry" ? "#7198a8" : "#bba77e"}

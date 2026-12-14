@@ -1,5 +1,16 @@
 import { expect, it } from "vitest";
-import { adventureCompleted, advanceAdventure, sceneWays } from "../../src/game/AdventureEngine";
+import { EventLog } from "../../src/events/EventLog";
+import { StateEngine } from "../../src/state/StateEngine";
+import { publicCommands, searchAction } from "../../src/game/catalog";
+import { playMapModel } from "../../src/library/playMap";
+import { revealOf, withReveal } from "../../src/library/mapDiscoveries";
+import {
+  adventureCompleted,
+  adventureOptions,
+  advanceAdventure,
+  knownThings,
+  sceneWays,
+} from "../../src/game/AdventureEngine";
 import { resolveEncounterAction } from "../../src/game/EncounterEngine";
 import { pinSceneRoutes, sceneRoutes } from "../../src/library/sceneRoutes";
 import { nypondalen } from "../../src/scenarios/nypondalen";
@@ -91,4 +102,82 @@ it("rejects unavailable, ambiguous and reversed links instead of finding a short
   ]) {
     expect(() => pinSceneRoutes([link], campaign.scenes, { ...map, routes })).toThrow(/route/);
   }
+});
+
+it("keeps the path and the entrance secret until separate searches, including after reload", () => {
+  const bundle = nypondalen();
+  let engine = new StateEngine(start(bundle), new EventLog());
+  const current = () => engine.getSession();
+  const map = () => playMapModel(current())!;
+  const commands = () => publicCommands(current().encounter!).map((cmd) => cmd.label);
+  const search = () => {
+    const game = current().encounter!;
+    engine.executeEncounterAction({
+      id: crypto.randomUUID(),
+      expectedSceneId: game.definition.id,
+      expectedRevision: game.state.revision,
+      action: searchAction(game)!,
+    });
+  };
+  const walk = (minutes: number) => {
+    const way = adventureOptions(current()).find((item) => item.minutes === minutes)!;
+    engine.transitionAdventure({
+      id: crypto.randomUUID(),
+      expectedStateVersion: current().stateVersion,
+      linkId: way.id,
+    });
+  };
+  expect(searchAction(current().encounter!)).toBeUndefined();
+  walk(7);
+  expect(map().nodes).toHaveLength(3);
+  expect(map().routes).toHaveLength(3);
+  expect(JSON.stringify(map())).not.toMatch(/bergvägg|stenlucka|järnring/i);
+  expect(commands().join(" ")).not.toMatch(/sigill|undersök vagnen/i);
+  expect(sceneWays(current()).map((way) => way.minutes)).not.toContain(4);
+  const hidden = current().adventure!.links.find((link) => link.minutes === 4)!;
+  expect(() =>
+    engine.transitionAdventure({
+      id: crypto.randomUUID(),
+      expectedStateVersion: current().stateVersion,
+      linkId: hidden.id,
+    }),
+  ).toThrow(/not available/);
+
+  search();
+  expect(searchAction(current().encounter!)).toBeUndefined();
+  expect(map().nodes.map((node) => node.name)).toContain("Bergväggen");
+  expect(map().routes).toHaveLength(4);
+  expect(JSON.stringify(map())).not.toMatch(/stenlucka|järnring/i);
+  expect(knownThings(current())).toHaveLength(1);
+  walk(4);
+  expect(map().current.name).toBe("Bergväggen");
+  expect(commands().join(" ")).not.toMatch(/järnring|stenlucka/i);
+  expect(current().adventure!.clockMinutes).toBe(491);
+  search();
+  engine = new StateEngine(parseSession(JSON.parse(JSON.stringify(current()))), new EventLog());
+  expect(map().current.name).toBe("Bergväggen");
+  expect(map().nodes.find((n) => n.name === "Stenluckan")?.entrance).toBe("locked");
+  expect(map().routes).toHaveLength(4);
+  expect(commands().join(" ")).toContain("Dra i järnringen");
+  expect(knownThings(current())).toHaveLength(2);
+  expect(searchAction(current().encounter!)).toBeUndefined();
+  expect(current().adventure!.clockMinutes).toBe(491);
+  expect(sceneWays(current()).map((way) => way.label)).toEqual(["Gå tillbaka till vagnen"]);
+  walk(4);
+  expect(current().adventure!.clockMinutes).toBe(495);
+  expect(searchAction(current().encounter!)).toBeUndefined();
+  expect(map().nodes).toHaveLength(5);
+  expect(playMapModel(start(bundle))!.nodes).toHaveLength(3);
+  expect(bundle.realm.worldMap!.routes.at(-1)!.access).toBe("hidden");
+});
+
+it("clears a map reveal without removing the author's other consequences", () => {
+  const bundle = nypondalen();
+  const wagon = bundle.campaign.scenes.find((s) => s.name === "Den övergivna vagnen")!;
+  const action = wagon.encounter!.definition.interactions.find((item) => item.search)!;
+  expect(revealOf(action)).toBeTruthy();
+  action.success = withReveal(action, "");
+  expect(revealOf(action)).toBe("");
+  expect(action.success.effects).toEqual([{ kind: "flag", flag: "nypondalen:seal" }]);
+  expect(() => start(bundle)).toThrow(/discovery/);
 });

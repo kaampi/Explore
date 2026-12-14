@@ -99,9 +99,7 @@ export function PlayerMapPreview({ map, level }: { map: WorldMap; level: string 
       </svg>
       <details className="world-map__help">
         <summary>Simulate discovery (editor only)</summary>
-        <p>
-          Try arrivals and discoveries here. This preview does not change a saved game.
-        </p>
+        <p>Simulate discoveries here without changing a saved game.</p>
         {discoveryTargets(map)
           .filter((item) => item.value.startsWith("map:route:"))
           .map(({ value, label }) => (

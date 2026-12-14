@@ -160,7 +160,7 @@ export function nypondalen() {
   // Build both directions before hiding the detour. The marker has no scene or way in.
   realm.worldMap!.nodes.find((n) => n.id === cliff)!.visibility = "hidden";
   realm.worldMap!.routes.find((r) => r.id === path)!.access = "hidden";
-  campaign.name = "Nypondalen · Den dolda stigen";
+  campaign.name = "Nypondalen · Postvagnen";
   campaign.language = "sv";
   const scene = (node: string) => campaign.scenes.find((s) => s.mapNodeId === node)!;
   campaign.startSceneId = scene(fork).id;
@@ -190,8 +190,7 @@ export function nypondalen() {
       costsAction: false,
       excludesFlags: [seal],
       success: {
-        text:
-          "Du hittar ett sigill av mässing. På baksidan står det ”Till Liv från din bror”. Under busken löper stövelspår längs en smal stig mot bergväggen.",
+        text: "Du hittar ett sigill av mässing. På baksidan står det ”Till Liv från din bror”. Under busken löper stövelspår längs en smal stig mot bergväggen.",
         learned: "Vid vagnen låg Livs sigill. En stig leder från hjulspåren till bergväggen.",
         effects: [
           { kind: "flag", flag: seal },
@@ -210,8 +209,7 @@ export function nypondalen() {
       costsAction: false,
       excludesFlags: [placeFlag(hatch)],
       success: {
-        text:
-          "Bakom en slöja av murgröna hittar du en järnring. När du för undan bladen ser du fogarna runt en stenlucka. Den är stängd.",
+        text: "Bakom en slöja av murgröna hittar du en järnring. När du för undan bladen ser du fogarna runt en stenlucka. Den är stängd.",
         learned: "En stängd stenlucka med järnring döljer sig i bergväggen.",
         effects: [{ kind: "flag", flag: placeFlag(hatch) }],
       },
