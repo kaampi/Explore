@@ -267,7 +267,8 @@ it.skipIf(!chromium)(
       page.setDefaultTimeout(15_000);
       const button = (name: string) => page.getByRole("button", { name, exact: true });
       const at = async (place: string, time: string) => {
-        await page.locator(".play-top__place").filter({ hasText: place }).waitFor();
+        const title = page.locator(".play-top__place");
+        await title.filter({ hasText: place }).waitFor();
         expect(await page.locator(".play-top__time").textContent()).toContain(time);
       };
       await page.goto(url);
@@ -276,7 +277,8 @@ it.skipIf(!chromium)(
       await button("Nypondalen · Två vägar till Stadsporten").click();
       await page.locator('[aria-label="Connections"]').click();
       const trail = "Följ skogsstigen till vagnen";
-      await page.locator(".storyboard-connection-list button").filter({ hasText: trail }).click();
+      const links = page.locator(".storyboard-connection-list button");
+      await links.filter({ hasText: trail }).click();
       const route = page.getByLabel("Travel route", { exact: true });
       const id = await route.inputValue();
       expect(id).toBeTruthy();
@@ -289,21 +291,21 @@ it.skipIf(!chromium)(
       await button("Show map").click();
       const routes = page.locator("dialog[open] .play-scene__way");
       await routes.first().waitFor();
-      expect(await routes.allTextContents()).toEqual([
-        "Ta landsvägen till Stadsporten12 min",
-        trail + "7 min",
-      ]);
+      const options = await routes.allTextContents();
+      expect(options).toEqual(["Ta landsvägen till Stadsporten12 min", trail + "7 min"]);
       await routes.filter({ hasText: trail }).click();
       await at("Den övergivna vagnen", "08:07");
       const ways = page.locator(".play-scene__way");
       expect(await ways.allTextContents()).toContain("Vänd till Vägskälet7 min");
       await page.getByRole("button", { name: /Undersök vagnen/ }).click();
-      await page.getByText(/Du hittar ett sigill/).first().waitFor();
+      const found = page.getByText(/Du hittar ett sigill/);
+      await found.first().waitFor();
       await at("Den övergivna vagnen", "08:07");
       await ways.filter({ hasText: "Fortsätt till Stadsporten" }).click();
       await at("Stadsporten", "08:16");
       await page.getByRole("button", { name: /Visa vakten sigillet/ }).click();
-      await page.getByText(/Vakten ropar på avlösning/).first().waitFor();
+      const reaction = page.getByText(/Vakten ropar på avlösning/);
+      await reaction.first().waitFor();
       await at("Stadsporten", "08:16");
     } finally {
       await page.close();
