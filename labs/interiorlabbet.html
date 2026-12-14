@@ -1,0 +1,1003 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Interiörlabbet · Nyponrosen · Kaampi Explore</title>
+<style>
+
+*{box-sizing:border-box}
+:root{--ground:#eee8d8;--board:#fbf7ed;--fir:#284b39;--ink:#293b30;--muted:#656656;--rule:#d3cab4;--rose:#924931}
+body{margin:0 auto;width:min(1440px,96%);color:var(--ink);background:var(--ground);font:15px/1.35 system-ui,sans-serif}
+header,.brand,.row,.toolbar,.foot,.switches,.title,.fields,.actions,.choice{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.toolbar,.foot,.title,.choice{justify-content:space-between}
+header{padding:18px 0 15px;border-bottom:1px solid #b5af96}
+.brand{gap:14px}
+h1,h2,p{margin:0}h1,h2{font:normal clamp(27px,3vw,39px)/1.07 Georgia,serif;letter-spacing:-.03em}h2{font-size:29px}
+small,.overline{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:650;color:var(--muted)}
+.overline{color:var(--rose);margin-bottom:5px}
+button,select{cursor:pointer;color:inherit;background:var(--board);border:1px solid var(--rule);border-radius:7px;padding:8px 13px;font:550 14px/1.2 system-ui,sans-serif;min-height:39px}
+button:hover,select:hover{border-color:var(--fir)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #c17432;outline-offset:3px}
+button[aria-pressed=true],.primary{color:#fff8df;background:var(--fir);border-color:var(--fir)}
+.primary:hover{background:#386048}
+button:disabled,select:disabled{opacity:.52;cursor:default}
+.switches{gap:0;flex-wrap:nowrap}
+.switches button{border-radius:0}
+.switches button:first-child{border-radius:7px 0 0 7px}
+.switches button:last-child{border-radius:0 7px 7px 0}
+.switches button+button{border-left:0}
+.toolbar{margin:13px 0}
+.toolbar strong{font:normal 21px Georgia,serif}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(315px,26vw,370px);gap:18px;align-items:start;padding-bottom:24px}
+aside{padding:17px 18px;background:var(--board);border:1px solid var(--rule);border-radius:12px}
+#room{width:100%;height:auto;display:block;background:#48332a;border-radius:12px;box-shadow:0 1px 5px #34260e22;user-select:none;touch-action:pinch-zoom}
+[data-object]{cursor:grab;touch-action:none}
+[data-object]:active{cursor:grabbing}
+.foot{padding:9px 0;font-size:13px;color:var(--muted)}
+#shelf{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px}
+#shelf button{padding:5px 1px 7px;font-size:clamp(11px,.92vw,14px);font-weight:550;min-width:0}
+#shelf button[aria-pressed=true]{color:var(--fir);background:#fffae9;box-shadow:inset 0 0 0 1px var(--fir)}
+#shelf svg{width:100%;height:clamp(54px,5vw,76px);display:block;filter:drop-shadow(1px 2px 1px #44241140)}
+#preview{width:100%;aspect-ratio:1.55;border:1px solid #d5c9ab;border-radius:8px;margin:12px 0;display:grid;place-items:center;background:radial-gradient(#6555282b .8px,transparent 1px) 0 0/14px 14px,#f2ead5}
+#preview svg{width:94%;height:100%;min-height:0;filter:drop-shadow(3px 6px 3px #4523124a)}
+#measure{font-size:13px;letter-spacing:0;font-variant-numeric:tabular-nums;color:var(--muted)}
+#instances{width:100%;margin-bottom:11px}
+#sizeField:not([hidden]){display:flex;align-items:center;justify-content:space-between;font-size:13px;margin-bottom:10px}
+#size{min-width:55%}
+.fields{align-items:flex-start}.fields label{flex:1;font-size:13px;color:var(--muted)}
+.fields select{display:block;width:100%;margin-top:5px;padding:7px;color:var(--ink)}
+.choice{margin:12px 0}
+.choice label{display:flex;align-items:center;gap:7px;font-size:14px}
+input{width:18px;height:18px;margin:0;accent-color:var(--fir)}
+.actions{border-top:1px solid var(--rule);padding-top:12px;gap:7px}
+.actions button{flex:1 0 43%;padding:8px}
+#remove{color:var(--rose)}
+#status{font-size:12px;color:var(--muted);margin:10px 0 0}
+@media(max-width:1100px){#shelf{grid-template-columns:repeat(5,1fr)}#shelf button{font-size:13px}main{gap:12px}aside{padding:12px}button{padding:8px 10px}}
+@media(max-width:850px){main{grid-template-columns:1fr}#preview{max-height:215px;aspect-ratio:2}header{padding:12px 0}#shelf{grid-template-columns:repeat(10,1fr)}#shelf button{font-size:11px}button,select{min-height:44px}}
+@media(max-width:680px){#shelf{grid-template-columns:repeat(5,1fr)}#shelf svg{height:42px}.brand{gap:6px}.brand svg{width:35px;height:42px}header{gap:6px}.brand small{font-size:9px}.toolbar{margin:9px 0;gap:6px}.toolbar strong{font-size:18px}.row{gap:5px}button,select{padding:7px 8px}#count{display:none}.foot{font-size:12px}#preview{max-height:160px}.choice label{font-size:13px}}
+@media(max-width:400px){.brand svg{display:none}h1{font-size:23px}.brand small{font-size:8px}button,select{font-size:13px}.toolbar strong{font-size:16px}.actions button{font-size:13px}#shelf button{font-size:10px}.toolbar .row{width:100%}.toolbar strong{display:none}}
+
+[hidden]{display:none!important}
+#room{touch-action:pinch-zoom}
+#room.playing [data-object],#room.playing [data-play]{cursor:pointer}
+#room.playing{touch-action:auto}
+aside{min-width:0;overflow-wrap:anywhere}
+main[data-zone="wine"]{--room-width:min(640px,73vh)}
+main[data-zone="seven"]{--room-width:min(410px,44vh)}
+main[data-zone]{max-width:calc(var(--room-width) + clamp(315px,30vw,420px) + 18px);margin:auto;grid-template-columns:minmax(0,1fr) clamp(315px,30vw,420px)}
+@media(max-width:850px){main[data-zone]{grid-template-columns:1fr}main[data-zone] section{margin:auto;width:min(100%,var(--room-width))}main[data-zone="seven"]{--room-width:min(240px,36vh)}main[data-zone="wine"]{--room-width:min(450px,52vh)}}
+#room.playing [data-object]{touch-action:auto}
+#room.playing [data-object]:hover,#room.playing [data-play]:hover{filter:brightness(1.13)}
+#room.blocked{outline:3px solid #a55038}
+#room.blocked [data-object]{cursor:not-allowed}
+#preview{aspect-ratio:2.55}
+#preview svg{max-height:124px}
+#places{margin:0 0 12px}
+#places summary{font:normal 21px Georgia,serif;cursor:pointer;padding:7px 0}
+#places summary::after{content:"Redigera rum";font:12px system-ui;color:var(--fir);text-decoration:underline;margin-left:12px;white-space:nowrap}
+#places details[open] summary::after{content:"Stäng"}
+#places label{display:block;color:var(--muted);font-size:13px;margin:6px 0}
+#places input,#places textarea{display:block;width:100%;font:15px/1.35 system-ui;color:var(--ink);height:auto;padding:7px;border-radius:6px;border:1px solid var(--rule);background:#fffaf0;margin-top:3px;resize:vertical}
+#places textarea{min-height:84px}
+.headrow{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#places,#passages{border-bottom:1px solid var(--rule);padding-bottom:10px}
+#passages{margin-bottom:13px}
+#passages .row{margin-top:7px;gap:7px}
+#passages button{flex:1}
+#linkOptions{margin:4px 0 14px}
+#linkOptions label,#overlayLabel{display:flex;align-items:center;gap:8px;min-height:32px;font-size:14px}
+#info,#routeNote{color:var(--muted);font-size:14px;line-height:1.45}
+#info{margin-bottom:9px}
+#routeNote{font-size:13px}
+#travel{width:100%;margin-bottom:10px}
+#toolbar{margin:12px 0}
+#playActions{display:grid;gap:9px;margin:15px 0}
+#playDescription,#feedback{font:18px/1.45 Georgia,serif;margin:12px 0}
+#feedback{font-style:italic;padding-left:13px;border-left:3px solid #b58245;color:#62482e}
+#feedback:empty{display:none}
+#inventory{margin-top:12px;border-top:1px solid var(--rule);padding-top:12px;font-size:14px}
+#restart{width:100%;margin-top:16px}
+#status{font-size:13px}
+#status.error{color:#8e321f;font-weight:600}
+#editTools button,#playTools button{min-width:76px}
+#playLocation{font:normal 22px Georgia,serif}
+#mapMessage{flex:1}
+#night{font-weight:550}
+#legend{color:#305567}
+#placeName{width:100%;margin-bottom:8px}
+@media(max-width:850px){.playingMode #editorSection{display:none}aside{min-width:0}#shelf{grid-template-columns:repeat(5,minmax(0,1fr))}#shelf svg{height:42px}
+#editTools,.toolbar .row{flex-wrap:wrap;width:auto}#toolbar{gap:7px}#preview{max-height:106px}#room{border-radius:8px}
+#toolbar .switches button{padding:7px 10px}.brand{gap:8px}#actionsMode button{min-width:72px}}
+@media(max-width:580px){header{gap:10px}#toolbar .row{width:100%;justify-content:space-between}#overlayLabel{font-size:12px;gap:4px}.brand svg{display:block}#actionsMode{width:100%}#actionsMode button{flex:1}#playTools{width:100%}.toolbar #editTools{gap:6px}#toolbar{margin:8px 0}#room{position:relative}#playDescription,#feedback{font-size:16px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand">
+ <svg width="51" height="56" viewBox="0 0 60 65" aria-hidden="true">
+   <path fill="#284b39" d="M2 3Q30 -2 58 3V31Q56 52 30 64Q4 52 2 31Z"/>
+   <path fill="none" stroke="#dac49a" stroke-width="1.2" d="M6 7Q30 3 54 7V31Q52 49 30 59Q8 49 6 31Z"/>
+   <path d="M30 52Q30 35 29 24M30 47Q19 47 15 38Q28 38 30 47M30 44Q31 34 44 34Q39 44 30 44" fill="#c6bc70" stroke="#c6bc70"/>
+   <g fill="#e59a74" stroke="#284b39" stroke-width="1.3">
+    <path id="petal" d="M30 26Q14 10 30 11Q46 10 30 26"/>
+    <use href="#petal" transform="rotate(72 30 26)"/><use href="#petal" transform="rotate(144 30 26)"/><use href="#petal" transform="rotate(216 30 26)"/><use href="#petal" transform="rotate(288 30 26)"/>
+    <circle cx="30" cy="26" r="4.7" fill="#ffdb83"/>
+   </g>
+  </svg>
+ <div><small>Kaampi Explore &nbsp; / &nbsp; Nyponrosen</small><h1>Interiörlabbet</h1></div>
+ </div>
+ <div id="actionsMode" class="switches" role="group" aria-label="Arbetssätt"><button id="build">Redigera</button><button id="play">Provspela</button></div>
+</header>
+<div id="toolbar" class="toolbar">
+ <div class="row" id="floorOptions">
+  <div class="switches" role="group" aria-label="Våningsplan"><button id="up">0 · Bottenvåning</button><button id="down">−1 · Källare</button></div>
+  <label id="overlayLabel"><input type="checkbox" id="overlay">Visa andra planet</label>
+ </div>
+ <div id="playLocation" hidden></div>
+ <div class="row"><button id="night">Kväll</button>
+ <div class="row" id="editTools"><button id="undo">↶ Ångra</button><button id="reset">Återställ</button></div></div>
+</div>
+<main>
+ <section aria-label="Planritning">
+  <svg id="room" viewBox="0 0 760 500" xmlns="http://www.w3.org/2000/svg" aria-label="Nyponrosen sedd uppifrån"></svg>
+  <div class="foot"><span id="mapMessage" aria-live="polite"></span><span id="legend" hidden>Blått · andra planet</span></div>
+  <div id="shelf" role="group" aria-label="Möbelkatalog"></div>
+ </section>
+ <aside>
+  <div id="editorSection">
+   <div id="places">
+    <small id="floorName"></small>
+    <details id="roomDetails"><summary id="roomTitle"></summary>
+     <label>Rummets namn<input id="rename" maxlength="42"></label>
+     <label>Beskrivning för spelaren<textarea id="description" rows="3" maxlength="800"></textarea></label>
+    </details>
+    <select id="placeName" aria-label="Välj rum i källaren"></select>
+   </div>
+   <div id="passages"><small>Förbindelser</small>
+    <div class="row"><button id="stairs">Trätrappa</button><button id="ladder">Lucka &amp; stege</button></div>
+   </div>
+   <div class="title"><h2 id="name"></h2><span id="measure"></span></div>
+   <div id="preview"></div>
+   <select id="instances" aria-label="Välj ett föremål på planet"></select>
+   <div id="routeBox">
+    <p id="info"></p>
+    <div id="linkOptions">
+     <label><input id="covered" type="checkbox">Dölj luckan under en matta</label>
+     <label><input id="locked" type="checkbox">Lås med nyckel 7</label>
+     <label><input id="fixed" type="checkbox">Stege på plats</label>
+    </div>
+    <button id="travel" class="primary"></button>
+    <p id="routeNote"></p>
+   </div>
+   <div id="furniture">
+    <label id="sizeField" hidden>Längd × djup<select id="size"></select></label>
+    <div class="fields">
+     <label><span id="finishLabel">Material</span><select id="finish"></select></label>
+     <label>Skick<select id="wear"><option value="0">Nytt</option><option value="1">Slitet</option><option value="2">Förkolnat</option></select></label>
+    </div>
+    <div class="choice">
+     <label><input id="toggle" type="checkbox"><span id="action"></span></label>
+     <button id="variant">Ny variant</button>
+    </div>
+   </div>
+   <div class="actions">
+    <button id="rotate">↺ Rotera 90°</button>
+    <button id="duplicate" class="primary">Lägg till</button>
+    <button id="remove">Ta bort</button>
+   </div>
+   <p id="status" role="status"></p>
+  </div>
+  <div id="playPanel" hidden>
+    <div class="overline" id="gameFloor"></div><h2 id="gameRoom"></h2>
+    <p id="playDescription"></p>
+    <p id="feedback" aria-live="polite"></p>
+    <div id="playActions"></div>
+    <div id="inventory" aria-live="polite"></div>
+    <button id="restart">Börja om provspelet</button>
+  </div>
+ </aside>
+</main>
+<script>
+(()=>{
+// Geometry is in centimetres, with each item centred at its origin.
+// Add a register() call before the UI starts. Its id is stable across saves.
+// type is Explore's furniture type. layer: 0 = floor, 1 = solid, 2 = tabletop.
+// draw gets seed, rand, base/hi/lo, wear and the state of the optional detail (on).
+// Return SVG geometry only. Catalogue, placement, export and storage are shared.
+const assets=new Map();
+function register(spec){
+  if(assets.has(spec.id))throw Error('Dubbel möbeltyp');
+  assets.set(spec.id,{material:'wood',layer:1,defaultOn:true,...spec});
+}
+const finishes={
+  wood:[['Ek','#ae6834','#d99851','#754221'],['Furu','#cc9356','#f5c485','#915927'],['Valnöt','#784633','#ac6c48','#4d2d23']],
+  textile:[['Krappröd','#973e32','#c96343','#5e2a2a'],['Indigo','#365570','#598695','#182f42'],['Salvia','#597047','#8c9b5b','#334a39']],
+  stone:[['Gråsten','#90877a','#bcb7a5','#64594c'],['Sandsten','#b78658','#ddba86','#795032'],['Skiffer','#5f6b6d','#8f9da3','#414647']],
+  metal:[['Mässing','#b8873e','#ffe391','#82552d'],['Koppar','#b46137','#ffbe7b','#603629'],['Järn','#737979','#c9c4af','#41413f']]
+};
+const ink='#36241c',brass='#d5a856',cream='#f8dca0',iron='#57504b',paper='#f2d89e';
+const sides=[-1,1],pi=Math.PI;
+const repeat=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
+const both=fn=>sides.map(fn).join('');
+const group=(body,t='',attrs='')=>'<g transform="'+t+'" '+attrs+'>'+body+'</g>';
+const at=(x,y,r,s,k=1)=>group(s,'translate('+x+' '+y+') rotate('+r+') scale('+k+')');
+const rect=(x,y,w,h,fill,edge='none',lw=1,rx=0)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+rx+'" fill="'+fill+'" stroke="'+edge+'" stroke-width="'+lw+'"/>';
+const ellipse=(x,y,rx,ry,col,edge='none',lw=1)=>'<ellipse cx="'+x+'" cy="'+y+'" rx="'+rx+'" ry="'+ry+'" fill="'+col+'" stroke="'+edge+'" stroke-width="'+lw+'"/>';
+const dot=(x,y,r,...args)=>ellipse(x,y,r,r,...args);
+const path=(d,col='none',edge='none',lw=1)=>'<path d="'+d+'" fill="'+col+'" stroke="'+edge+'" stroke-width="'+lw+'"/>';
+const line=(x,y,u,v,col,lw=1)=>path('M'+x+' '+y+'L'+u+' '+v,'none',col,lw);
+const gem=(x,y,w,h,col,stroke='none',lw=1)=>path('M'+(x-w)+' '+y+'l'+w+' '+(-h)+' '+w+' '+h+' '+(-w)+' '+h+'Z',col,stroke,lw);
+const rivet=(x,y,r=1.6)=>dot(x,y,r,brass,ink,.65)+dot(x-.28*r,y-.32*r,r*.37,cream);
+function makeRng(seed){
+  let n=seed>>>0;
+  return (a=0,b=1)=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return +(a+(b-a)*n/4294967296).toFixed(2)};
+}
+function plank(g,x,y,w,h,n){
+  const {rand:r,base,hi,lo}=g,d=h/n;
+  let s=rect(x,y,w,h,lo,ink,1.8,1.8);
+  for(let i=0;i<n;i++){
+    const t=y+i*d;
+    s+=rect(x+.6,t+.45,w-1.2,d-.9,i%3===0?base:hi,ink,.8,1);
+    s+=rect(x+1,t+1,w-2,d-2,i%3===0?'#53210e1c':'#5a240c42');
+    s+=line(x+1.5,t+1.2,x+w-2,t+1.2,'#ffdea682',.82);
+    for(let k=0;k<Math.round(w/14);k++){
+      const ax=r(x+2,x+w*.7),ay=r(t+2,t+d-2);
+      s+=path('M'+ax+' '+ay+'q'+r(2,7)+' '+r(-1.6,1.6)+' '+r(5,x+w-ax-1)+' 0','none',k%3?'#3e190d61':'#ffe19a59',r(.3,.85));
+    }
+    if(w>26&&r()<.65){
+      const u=r(x+w*.16,x+w*.84);
+      s+=ellipse(u,t+d/2,4.7,1.45,'none','#41201480',.55)+ellipse(u,t+d/2,2,.81,lo);
+    }
+  }
+  return s;
+}
+function ironBand(x,y,w,h){
+  return rect(x,y,w,h,iron,ink,1,1)+line(x+1.4,y+1,x+1.4,y+h-1,'#c7b898',.8)+
+    rivet(x+w/2,y+3,1.25)+rivet(x+w/2,y+h-3,1.25);
+}
+function cup(x,y){
+  return at(x,y,0,ellipse(1.4,1.8,5.6,5.2,'#31171355')+ellipse(5,0,2.1,2.6,'none',ink,1.7)+
+   dot(0,0,5,'#c9ac83',ink,.85)+dot(0,0,3.8,'#73370f')+path('M-3 -1Q-1 -5 2 -2','none','#f9de97',1.45));
+}
+function dish(x,y,angle){
+  return at(x,y,angle,dot(1,2,12.6,'#3117134a')+dot(0,0,12.1,'#e6d8b7',ink,1.1)+dot(0,0,10.3,'none','#4f7674',1.05)+
+    dot(0,0,8,'#c1ab88','#8f7657',.55)+ellipse(-1,.5,6.6,4.1,'#c98538','#663923',.75)+
+    repeat(3,i=>line(-3+i*2,-2,-4+i*2,2,'#ffdb84',.9))+dot(5,3,2,'#973f26')+dot(4,5,1.6,'#64703d'));
+}
+function book(x,y,a,k=1){
+  return at(x,y,a,rect(-11,-7,23,17,'#331e1799',ink,.5,2)+rect(-12,-9,24,17,'#7f3224',ink,1,1)+
+    both(s=>at(5.3*s,0,0,rect(-5,-7,10,14,paper,ink,.75,.9)+repeat(5,i=>line(-3.4,-4.5+2*i,i===4?0:3.4,-4.5+2*i,'#7c6145',.57)))),k);
+}
+function candle(x,y){
+  return dot(x+1,y+1.8,5,'#4e2f1e77')+dot(x,y,5,brass,ink)+dot(x,y,3,'#ffdf95',ink,.7)+dot(x,y,1.6,'#fffde4');
+}
+register({id:'table',type:'table',name:'Matbord',w:160,h:90,action:'Dukat bord',draw(g){
+  let s=plank(g,-79,-44,158,88,5)+both(a=>both(b=>rivet(a*74,b*39,1.9)));
+  if(g.on){
+    s+=rect(-14,-44,28,88,'#984430',ink,1)+both(i=>line(i*11,-43,i*11,43,'#ffce87',1.4));
+    s+=repeat(5,i=>gem(0,-34+i*17,7,7,'none','#e1b466',1.5));
+    s+=both(i=>both(j=>dish(i*43,j*26,i*j*23)+cup(i*61,j*18)))+candle(0,0);
+  }
+  return s;
+}});
+register({id:'chair',type:'chair',name:'Karmstol',w:85,h:85,action:'Sittdyna',draw(g){
+  const fabric=finishes.textile[g.seed%3];
+  return plank(g,-36,-35,72,72,5)+(g.on?
+    rect(-29,-29,58,63,fabric[3],ink,2,9)+rect(-27,-27,54,57,fabric[1],fabric[2],1.3,9)+
+    both(i=>both(j=>line(i*23,j*24,i*14,j*15,fabric[3],2)+dot(i*14,j*15,2,fabric[3])+dot(i*14-1,j*15-1,1,fabric[2]))):'')+
+    both(i=>at(i*35,2,90,plank(g,-34,-6,68,12,1)+both(j=>rivet(j*29,0,1.8))))+
+    plank(g,-41,-41,82,13,1)+both(i=>rivet(35*i,-34,2));
+}});
+register({id:'bed',type:'bed',name:'Säng',w:90,h:200,material:'textile',action:'Uppvikt täcke',draw(g){
+  const {base,hi,lo}=g;
+  return rect(-44,-99,88,198,'#85502e',ink,2,4)+rect(-39,-93,78,185,'#ded1aa',ink,2,8)+
+    rect(-32,-82,64,39,'#b29d7e',ink,1,9)+rect(-31,-84,62,37,'#faf0ce','#ab9776',1,9)+
+    both(i=>both(j=>line(i*27,-66+j*14,i*18,-66+j*8,'#c5ad84',1.4)))+
+    rect(-39,-36,78,127,base,ink,1.5,4)+repeat(7,i=>path('M-37 '+(-24+i*17)+'q26 5 74 1','none',lo,.75))+
+    both(i=>line(i*32,-31,i*32,86,cream,1.8))+repeat(3,i=>gem(0,-8+i*34,17,14,lo,hi,2)+gem(0,-8+i*34,8,7,'none',cream,1.6))+
+    (g.on?path('M-39 -39Q0 -32 39 -42L39 -20Q10 -11 -39 -17Z',hi,lo,1.8)+
+    path('M-37 -21Q5 -16 37 -24','none',cream,2):'')+
+    both(i=>rect(-43,i*91-6,86,12,'#975827',ink,2,2)+line(-37,i*91-4,38,i*91-4,'#db995b',1.7)+both(j=>rivet(j*37,i*91,2.5)));
+}});
+register({id:'bookcase',type:'storage',name:'Bokhylla',w:120,h:50,action:'Fylld hylla',draw(g){
+  let s=rect(-59,-24,118,48,g.lo,ink,2,2);
+  for(let j=0;j<2;j++){
+    const y=-20+j*21;
+    if(g.on)for(let x=-54;x<50;){
+      const w=g.rand(3,8),h=g.rand(13,17),color=['#84422e','#a78341','#435b4c','#5a3342','#3b5764','#b9713e'][Math.floor(g.rand(0,5.99))];
+      s+=rect(x,y+17-h,w,h,color,ink,.85,.7)+both(t=>line(x+.6,y+17-h/2+t*h*.31,x+w-.6,y+17-h/2+t*h*.31,brass,.7));
+      x+=w+g.rand(0,1.6);
+    }
+    s+=line(-55,y+18,55,y+18,g.hi,1);
+  }
+  return s+both(i=>rect(-58,i*21-2,116,4,g.base,ink,1)+rect(55*i-2,-23,4,46,g.hi,ink,1));
+}});
+register({id:'chest',type:'storage',name:'Kista',w:92,h:54,defaultOn:false,action:'Öppet lock',draw(g){
+  let s=plank(g,-45,-26,90,52,4);
+  if(g.on){
+    s+=rect(-40,-20,80,40,'#38241b',ink,2)+rect(-37,-17,74,34,'#50331f',g.hi,1);
+    s+=repeat(39,()=>dot(g.rand(-32,32),g.rand(-13,13),g.rand(1.8,3.6),g.rand()<.5?'#bc8026':'#f3c554','#603e1c',.75));
+    s+=book(14,2,-14,1.16)+gem(-18,1,6,8,'#408682',cream,1.25);
+  }else s+=both(i=>ironBand(i*32-4,-26,8,52))+rect(-8,11,16,14,brass,ink,1.1,2)+dot(0,16,2.3,ink)+line(0,17,0,21,ink,2);
+  return s;
+}});
+register({id:'barrel',type:'storage',name:'Tunna',w:68,h:68,round:true,action:'Öppen tunna',draw(g){
+  let s=dot(0,0,33,g.lo,ink,1.8)+dot(0,0,30,iron,ink,1)+dot(0,0,27,g.base,ink,1.6);
+  s+=repeat(16,i=>at(0,0,i*22.5,line(27,0,33,0,ink,.85)+(i%2?'':rivet(30.2,0,1.2))));
+  if(g.on)return s+dot(0,0,25,'#253f41',ink,1.5)+dot(2,3,21,'#476b68')+
+    path('M-17 6Q-10 14 4 11M-8 17Q-1 19 9 15','none','#a0c1af',1.65);
+  return s+repeat(5,i=>{const y=-18+i*9,x=Math.sqrt(26*26-y*y);return line(-x,y,x,y,g.lo,1.8)+line(-x,y+.8,x,y+.8,g.hi,.8)})+
+    dot(12,-5,4,g.lo,ink,1.35)+dot(12,-5,2.6,g.hi);
+}});
+register({id:'rug',type:'rug',name:'Matta',w:180,h:125,layer:0,material:'textile',action:'Vävd bård',draw(g){
+  const {base,hi,lo}=g;
+  let s=both(i=>repeat(35,j=>line(i*82,-59+j*3.4,i*g.rand(86,89),-59+j*3.4+g.rand(-1,1),cream,2.1)))+
+    rect(-83,-61,166,122,base,ink,2,2)+rect(-79,-57,158,114,'none',cream,1.5)+rect(-66,-44,132,88,lo,hi,2);
+  if(g.on)s+=both(i=>repeat(11,j=>gem(j*14-70,i*50,4,4,cream))+repeat(7,j=>gem(i*72,j*13-39,4,4,cream)));
+  s+=gem(0,0,60,40,base,cream,2.4)+gem(0,0,39,29,lo,hi,2)+gem(0,0,20,20,base,cream,2)+gem(0,0,8,8,cream);
+  return s+both(i=>both(j=>gem(i*51,j*27,9,9,hi,cream,1)))+repeat(38,i=>line(-82,-59+i*3.16,82,-59+i*3.16,'#ffedab19',.9));
+}});
+register({id:'counter',type:'bar-counter',name:'Bardisk',w:360,h:90,
+  sizes:[{w:240,h:65},{w:300,h:80},{w:360,h:90}],action:'Servering',draw(g){
+  const x=g.w/2,y=g.h/2;
+  // The furniture grows in planks and serving space. Cups and plates stay life-size.
+  let s=plank(g,1-x,1-y,g.w-2,g.h-2,Math.round(g.h/16))+
+    both(i=>rect(i*(x-6)-3,2-y,6,g.h-4,g.lo,ink,1,1)+both(j=>rivet(i*(x-6),j*(y-7),1.8)))+
+    line(10-x,6-y,x-10,6-y,ink,4.5)+line(10-x,6-y,x-10,6-y,brass,2.4)+
+    both(i=>rivet(i*x*.5,6-y,2.3));
+  if(!g.on)return s;
+  s+=book(39-x,4,-9,1.6)+candle(73-x,8)+dish(x-29,-4,30);
+  const n=Math.floor((g.w-132)/32);
+  s+=repeat(n,i=>cup((i-(n-1)/2)*23,-y*.38));
+  s+=repeat(n,i=>at((i-(n-1)/2)*14,12+g.rand(-4,4),0,
+    dot(1,2,6,'#31221c60')+dot(0,0,5.6,i%2?'#734433':'#365642',ink,1.2)+dot(0,0,2.8,brass,ink,.9)));
+  if(g.w>=300)s+=dish(x-65,8,-20)+cup(x-45,17);
+  return s;
+}});
+register({id:'fireplace',type:'fireplace',name:'Eldstad',w:140,h:75,lit:250,material:'stone',action:'Tänd brasa',draw(g){
+  let s=rect(-69,-36,138,72,g.lo,ink,2,4)+rect(-51,-17,102,50,'#342520',ink,2,4);
+  function block(x,y,w,h){
+    return rect(x,y,w,h,g.rand()<.4?g.hi:g.base,ink,1.8,3.5)+line(x+3,y+2,x+w-4,y+2,'#fff5c798',1.2)+
+      path('M'+(x+3)+' '+(y+h-2)+'l5 -5 -1 -3','none',g.lo,1.15);
+  }
+  s+=repeat(6,i=>block(-68+i*22.7,-35,22,17))+both(i=>repeat(3,j=>block(i*59-9,-17+j*17,18,16.8)));
+  s+=repeat(26,()=>dot(g.rand(-43,43),g.rand(-12,26),g.rand(1.4,4.1),g.on?'#b04421':'#68564a',ink,.7));
+  s+=both(i=>at(0,6,i*12,rect(-37,-5,74,10,'#64351f',ink,2,4)+line(-32,-1,31,-1,'#be6c36',1.8)));
+  if(g.on)s+=repeat(9,i=>at(-36+i*9,g.rand(5,14),g.rand(-17,20),path('M-8 6 Q-9 -5 2 -21 Q0 -10 8 -4 Q13 12 0 11Z','#f47d1e','#a73c16',1)+
+    path('M-4 5L0 -10Q2 0 5 5Q0 14 -4 5','#ffe880'),g.rand(.63,1.1)));
+  return s+line(-47,30,47,30,iron,4)+repeat(7,i=>line(-40+13*i,32,-40+13*i,23,ink,2));
+}});
+register({id:'lamp',type:'lamp',name:'Lykta',w:45,h:45,lit:172,layer:2,round:true,material:'metal',action:'Tänd lykta',draw(g){
+  return dot(0,0,21,g.lo,ink,1.5)+dot(0,0,18,g.base,ink,1.1)+dot(0,0,15,g.on?'#ffcd56':'#798579',ink,1)+
+    repeat(8,i=>at(0,0,i*45,line(5,0,19,0,ink,2)+line(5,0,19,0,g.hi,1)+rivet(18.5,0,1)))+
+    dot(0,0,8,g.lo,ink)+dot(0,0,6,g.on?'#fff5c5':g.base)+dot(-1,-1,2,g.hi);
+}});
+// Reusable artwork, independent of the lab's DOM or current selection.
+function specFor(o){
+  const a=assets.get(o.id),size=a.sizes?.[o.size];
+  return size?{...a,...size}:a;
+}
+function artwork(item){
+  const a=specFor(item), colors=finishes[a.material][item.finish];
+  const [base,hi,lo]=item.wear===2?['#554338','#776452','#342b28']:colors.slice(1);
+  const g={...item,w:a.w,h:a.h,base,hi,lo,rand:makeRng(item.seed*14033+217),on:item.on&&item.wear!==2};
+  let body=a.draw(g);
+  if(item.wear){
+    const burnt=item.wear===2,r=g.rand;
+    if(burnt)body=body.replace(/#[0-9a-f]{6}(?:[0-9a-f]{2})?/gi,color=>{
+      const rgb=parseInt(color.slice(1,7),16);
+      const value=((rgb>>16)*.35+((rgb>>8)&255)*.55+(rgb&255)*.1);
+      return (value<45?'#231c19':value<80?'#3c302b':value<135?'#584641':value<190?'#775f50':'#a48c75')+color.slice(7);
+    });
+    const marks=repeat(Math.ceil(a.w*a.h/220),i=>{
+      const x=r(-a.w*.4,a.w*.4),y=r(-a.h*.39,a.h*.39);
+      if(a.round&&Math.hypot(x,y)>a.w*.37)return '';
+      const d=Math.min(a.w*.075,r(1,8));
+      return burnt?ellipse(x,y,d,d*.61,i%2?'#241b17a6':'#150f0b5b'):
+        line(x,y,x+d,y-r(.1,2.6),i%2?'#ffe9b680':'#38221a69',r(.3,1.35));
+    });
+    body+=marks;
+  }
+  return group(body,'','stroke-linejoin="round" stroke-linecap="round"');
+}
+const extent=o=>{
+  const a=specFor(o);
+  return o.turn%2?[a.h,a.w]:[a.w,a.h];
+};
+function standalone(o,pad=4){
+  const a=specFor(o),[w,h]=extent(o);
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+[-w/2-pad,-h/2-pad,w+pad*2,h+pad*2].join(' ')+'" width="'+((w+2*pad)*5)+'" height="'+((h+2*pad)*5)+'" role="img" aria-label="'+a.name+'">'+
+    '<title>'+a.name+'</title><metadata>'+JSON.stringify({asset:o.id,furnitureType:a.type,furnitureSizeMeters:{width:a.w/100,depth:a.h/100},rotation:o.turn*90,seed:o.seed,finish:o.finish,wear:o.wear,on:o.on})+'</metadata>'+
+    at(0,0,o.turn*90,artwork(o))+'</svg>';
+}
+function roomBase(){
+  const r=makeRng(1478);
+  let s=rect(0,0,760,500,'#36261e');
+  const g={rand:r,base:'#b87942',hi:'#ca955a',lo:'#8b592f'};
+  for(let i=0;i<23;i++){
+    let left=10-r(0,153);
+    while(left<740){
+      const size=r(158,265);
+      const y=20+i*20;
+      const wood=['#b48352','#b7814d','#bc8955','#b27945','#b17c4d'][Math.floor(r(0,4.99))];
+      s+=rect(left,y,size,20,wood,'#674329',1.2)+line(left+1,y+1,left+size-1,y+1,'#ffe6af66',1);
+      s+=repeat(9,k=>{
+        const start=r(left+3,left+size*.7),t=r(y+2,y+18);
+        return path('M'+start+' '+t+'q'+r(10,25)+' '+r(-2,2)+' '+r(12,left+size-start-1)+' 0','none',k%3?'#46271c44':'#fff0bb3d',r(.3,1.1));
+      });
+      const u=r(left+20,left+size-20);
+      s+=ellipse(u,y+10,9,2.6,'none','#5a361d55',.7)+ellipse(u,y+10,5.5,1.7,'#45241855');
+      s+=both(j=>both(t=>dot(left+size/2+j*(size/2-4),y+10+t*5,.95,'#4e392b')));
+      left+=size;
+    }
+  }
+  s+=rect(20,20,720,460,'url(#edge)')+rect(20,20,720,460,'none','#331f1666',14);
+  for(let i=0;i<2;i++){
+    const wall=(n,len)=>repeat(n,k=>{
+      const w=len/n,x=k*w;
+      return rect(x,0,w,20,['#948776','#8c8276','#74695b','#a19581'][Math.floor(r(0,3.99))],ink,2.3,3)+
+        line(x+3,3,x+w-5,3,'#e1cba3',1.4)+path('M'+(x+7)+' 17l6 -4 -2 -3 5 -4','none','#473e3677',1.1);
+    });
+    s+=at(0,480*i,0,wall(21,760))+at(20+i*740,0,90,wall(14,500));
+    for(const x of [18,232,534,742]){
+      s+=at(x,i?482:18,0,plank(g,-14,-14,28,28,2)+rect(-10,-10,20,20,'none',ink,1.6)+rivet(0,0,2.6));
+    }
+  }
+  for(const x of [140,622]){
+    s+=rect(x-43,479,86,20,'#9cc5bc',ink,2.6)+repeat(5,i=>line(x-40+i*20,480,x-40+i*20,498,ink,3));
+  }
+  s+=plank(g,330,479,100,21,2)+both(j=>rect(376+j*50,475,8,25,'#613a23',ink,2))+dot(414,488,3,brass,ink);
+  return s;
+}
+const defs='<defs>'+
+ '<radialGradient id="edge"><stop offset=".44" stop-color="#f8ce81" stop-opacity=".16"/><stop offset="1" stop-color="#42230f" stop-opacity=".29"/></radialGradient>'+
+ '<radialGradient id="light"><stop stop-color="#ffeb94" stop-opacity=".18"/><stop offset=".16" stop-color="#ffa830" stop-opacity=".23"/><stop offset=".48" stop-color="#ff8f22" stop-opacity=".15"/><stop offset="1" stop-color="#ff9f3c" stop-opacity="0"/></radialGradient>'+
+ '<radialGradient id="litArea"><stop stop-color="black"/><stop offset=".18" stop-color="black" stop-opacity=".9"/><stop offset="1" stop-color="black" stop-opacity="0"/></radialGradient>'+
+ '<linearGradient id="sun" x2="0.35" y2="1"><stop stop-color="#fff5c3" stop-opacity="0"/><stop offset="1" stop-color="#fff2b1" stop-opacity=".32"/></linearGradient>'+
+ '<filter id="shadow" x="-60%" y="-60%" width="220%" height="220%"><feDropShadow dx="5" dy="7" stdDeviation="3" flood-color="#251206" flood-opacity=".54"/></filter></defs>';
+const scene=roomBase();
+function piece(o){
+  return '<g data-object="'+o.uid+'" transform="translate('+o.x+' '+o.y+') rotate('+o.turn*90+')">'+
+    '<g '+(assets.get(o.id).layer===0?'':'filter="url(#shadow)"')+'>'+artwork(o)+'</g></g>';
+}
+function shade(items,night){
+  if(!night)return [140,622].map(x=>repeat(4,i=>at(x-40+i*20,0,0,path('M0 480l65 -218h17l-65 218Z','url(#sun)')))).join('');
+  const lights=items.filter(o=>assets.get(o.id).lit&&o.on&&o.wear!==2);
+  const halos=fill=>lights.map(o=>dot(o.x,o.y,assets.get(o.id).lit,fill)).join('');
+  return '<mask id="shadeMask">'+rect(0,0,760,500,'white')+halos('url(#litArea)')+'</mask>'+
+    group(rect(0,0,760,500,'#101834b8'),'','mask="url(#shadeMask)"')+halos('url(#light)');
+}
+const $=id=>document.getElementById(id);
+const room=$('room'),storeKey='kaampi.interior.1',undo=[];
+const zones={hall:[20,20,740,480],wine:[292,20,740,480],seven:[20,20,272,480]};
+const routes={
+  stair:{name:'Trätrappa',to:'wine',w:98,h:240,depth:54},
+  hatch:{name:'Golvlucka',to:'seven',w:80,h:80,depth:52}
+};
+const isPassage=o=>Object.hasOwn(routes,o.id);
+const areaOf=(o,level)=>isPassage(o)?(level?routes[o.id].to:'hall'):o.area;
+const onFloor=(o,level)=>isPassage(o)||Number(o.area!=='hall')===level;
+function make(id,uid,x,y,area,turn=0,on=assets.get(id).defaultOn){
+  const sizes=assets.get(id).sizes;
+  return {id,uid,x,y,area,turn,seed:uid+6,on,wear:0,finish:0,...(sizes?{size:sizes.length-1}:{})};
+}
+function starter(){
+  const initial=[
+    ['counter',250,210,'hall',1],['table',419,241,'hall'],
+    ['chair',362,147,'hall'],['chair',472,147,'hall'],['chair',362,333,'hall',2],['chair',472,333,'hall',2],
+    ['fireplace',418,61,'hall'],['barrel',63,66,'hall',0,false],['barrel',145,66,'hall'],
+    ['bookcase',106,156,'hall'],['lamp',308,425,'hall'],['lamp',555,70,'hall'],
+    ['barrel',351,77,'wine',0,false],['barrel',430,77,'wine',0,false],['barrel',509,77,'wine'],
+    ['barrel',352,163,'wine',0,false],['barrel',430,163,'wine'],
+    ['chest',393,267,'wine',0,false],['lamp',542,248,'wine'],
+    ['bed',84,132,'seven'],['bookcase',211,100,'seven',1],
+    ['lamp',190,192,'seven']
+  ];
+  return {night:false,level:0,selected:1,
+    rooms:{
+      hall:{name:'Skänksalen',text:'Elden knäpper i Nyponrosens härd. Värden säger att det bara finns sex rum. Varför står det då en sjua på nyckelskåpet?'},
+      wine:{name:'Vinförrådet',text:'Här luktar det våt sten och ek. Vid tunnorna syns märken efter något tungt som släpats över golvet.'},
+      seven:{name:'Rum sju',text:'En smal säng står intill en bokhylla. På täcket ligger värdshusets gamla gästbok uppslagen.'}
+    },
+    items:[
+      {id:'stair',uid:1,x:662,y:242,turn:0,locked:false},
+      {id:'hatch',uid:2,x:113,y:315,turn:0,covered:true,locked:true,ladder:true},
+      ...initial.map(([id,x,y,area,t,on],i)=>make(id,i+3,x,y,area,t,on))
+    ]};
+}
+const box=(x,y,w,h)=>({x,y,w,h});
+const inside=(b,[x,y,u,v])=>b.x-b.w/2>=x&&b.x+b.w/2<=u&&b.y-b.h/2>=y&&b.y+b.h/2<=v;
+const hit=(a,b)=>Math.abs(a.x-b.x)*2<a.w+b.w&&Math.abs(a.y-b.y)*2<a.h+b.h;
+const entry=box(380,450,86,60);
+function footprint(o){
+  const def=routes[o.id];
+  const [w,h]=def?(o.turn%2?[def.h,def.w]:[def.w,def.h]):extent(o);
+  return box(o.x,o.y,w,h);
+}
+// One record per passage. Its two landings are derived, never stored independently.
+function clearance(o,level){
+  const d=routes[o.id],p=footprint(o);
+  if(!d)return [p];
+  const direction=o.id==='stair'&&level?-1:1;
+  const n=(d.h+d.depth)*.5*direction;
+  const pad=box(o.x+[0,-1,0,1][o.turn]*n,o.y+[1,0,-1,0][o.turn]*n,o.turn%2?d.depth:d.w,o.turn%2?d.w:d.depth);
+  const out=[p,pad];
+  if(o.id==='hatch'&&o.covered&&!level)out.push(box(o.x,o.y,o.turn%2?180:125,o.turn%2?125:180));
+  return out;
+}
+function conflict(o,items){
+  for(const level of [0,1]){
+    if(!onFloor(o,level))continue;
+    const boxes=clearance(o,level);
+    const floor=level?'i källaren':'på bottenvåningen';
+    if(boxes.some(b=>!inside(b,zones[areaOf(o,level)])))return 'Väggen eller vilplanet tar emot '+floor+'.';
+    if(!level&&boxes.some(b=>hit(b,entry)))return 'Håll entrén fri.';
+    for(const other of items){
+      if(o.uid===other.uid||!onFloor(other,level))continue;
+      if(!isPassage(o)&&!isPassage(other)&&assets.get(o.id).layer!==assets.get(other.id).layer)continue;
+      if(clearance(other,level).some(a=>boxes.some(b=>hit(a,b)))){
+        const name=isPassage(other)?routes[other.id].name:assets.get(other.id).name;
+        return name+' blockerar placeringen '+floor+'.';
+      }
+    }
+  }
+  return '';
+}
+function validate(s){
+  if(!s||![0,1].includes(s.level)||typeof s.night!=='boolean'||!Array.isArray(s.items)||s.items.length>80)return false;
+  for(const k of Object.keys(zones)){
+    const r=s.rooms?.[k];
+    if(!r||typeof r.name!=='string'||!r.name.trim()||r.name.length>42||typeof r.text!=='string'||r.text.length>800)return false;
+  }
+  const ids=new Set();
+  for(const o of s.items){
+    if(!o||![o.uid,o.x,o.y,o.turn].every(Number.isSafeInteger)||o.uid<=0||o.uid>1e8||o.turn<0||o.turn>3||ids.has(o.uid))return false;
+    ids.add(o.uid);
+    if(isPassage(o)){
+      if(typeof o.locked!=='boolean'||(o.id==='hatch'&&[o.covered,o.ladder].some(v=>typeof v!=='boolean')))return false;
+    }else if(!assets.has(o.id)||!Object.hasOwn(zones,o.area)||typeof o.on!=='boolean'||
+      !Number.isSafeInteger(o.seed)||![0,1,2].includes(o.wear)||![0,1,2].includes(o.finish)||
+      (o.size!==undefined&&(!Number.isInteger(o.size)||!assets.get(o.id).sizes?.[o.size])))return false;
+  }
+  return Object.keys(routes).every(id=>s.items.filter(o=>o.id===id).length===1)&&
+    s.items.some(o=>o.uid===s.selected&&onFloor(o,s.level))&&!s.items.some(o=>conflict(o,s.items));
+}
+let state=starter(),game=null,drag=null,ghost=false;
+try{const saved=JSON.parse(localStorage.getItem(storeKey));if(validate(saved))state=saved}catch{}
+const chosen=()=>state.items.find(i=>i.uid===state.selected);
+const getRoute=id=>state.items.find(o=>o.id===id);
+const serial=()=>JSON.stringify(state);
+const activeLevel=()=>game?Number(game.area!=='hall'):state.level;
+const roomName=area=>state.rooms[area].name;
+const currentArea=()=>game?game.area:areaOf(chosen(),state.level);
+const destination=o=>activeLevel()?'hall':routes[o.id].to;
+function save(msg=''){
+  try{localStorage.setItem(storeKey,serial());$('status').textContent=msg||'Sparat i den här webbläsaren.'}
+  catch{$('status').textContent=(msg?msg+' ':'')+'Ändringar sparas bara tills du stänger sidan.'}
+}
+function record(before){
+  if(before!==serial()){undo.push(before);if(undo.length>60)undo.shift()}
+  $('undo').disabled=!undo.length;
+}
+function edit(fn){
+  if(drag||game)return;
+  const before=serial(),msg=fn(chosen());
+  record(before);display();save(msg);
+}
+function change(o,patch){
+  const next={...o,...patch},err=conflict(next,state.items);
+  if(err)return err;
+  Object.assign(o,patch);
+}
+function vacant(o){
+  const [x,y,u,v]=zones[o.area],[w,h]=extent(o);
+  for(let j=Math.ceil(y+h/2);j<=v-h/2;j+=5)for(let i=Math.ceil(x+w/2);i<=u-w/2;i+=5){
+    const proposal={...o,x:i,y:j};
+    if(!conflict(proposal,state.items))return proposal;
+  }
+}
+function add(id){
+  edit(o=>{
+    if(state.items.length>=80)return 'Du kan ha högst 80 föremål i labbet.';
+    const uid=Math.max(...state.items.map(i=>i.uid))+1,area=currentArea();
+    const proposal=vacant(id===o.id?{...o,uid}:make(id,uid,0,0,area));
+    if(!proposal)return 'Ingen ledig yta i '+roomName(area)+'.';
+    state.items.push(proposal);state.selected=uid;
+  });
+}
+const timbers=(seed=12)=>({rand:makeRng(seed),base:'#a46639',hi:'#de9c51',lo:'#613922'});
+function stoneCellar(){
+  const r=makeRng(902);
+  let s=rect(0,0,760,500,'#42392e');
+  for(let i=0;i<14;i++){
+    for(let x=i%2?-26:0;x<760;x+=52){
+      const y=i*36;
+      const col=['#847c6b','#998b76','#a3917c','#918572','#877f70'][Math.floor(r(0,4.99))];
+      s+=rect(x+.6,y+.7,51,35,col,'#54493d',1.2,3.8)+line(x+4,y+2.7,x+47,y+2.7,'#e6dcb975',1.35);
+      s+=repeat(8,()=>ellipse(x+r(4,48),y+r(4,32),r(.3,1.8),r(.35,1.35),r()<.5?'#462d2240':'#efe3c337'));
+      if(r()<.32)s+=path('M'+(x+10)+' '+(y+34)+'l7 -6 -3 -5 9 -5','none','#40382e80',1.15);
+    }
+  }
+  function wall(len,n){
+    return rect(0,-6,len,32,'#22191542')+repeat(n,i=>{
+      const w=len/n,x=i*w;
+      return rect(x,0,w,20,r()>.5?'#675f53':'#756c5c','#2c251f',2.2,2.7)+
+        line(x+3,3,x+w-5,3,'#b8ab90',1.4)+line(x+3,17,x+w-4,17,'#483b2d',2);
+    });
+  }
+  s+=rect(20,20,720,460,'url(#edge)')+at(0,0,0,wall(760,19))+at(0,480,0,wall(760,19));
+  for(const x of [20,292,760])s+=at(x,0,90,wall(500,13));
+  for(const x of [20,282,740])for(const y of [20,480]){
+    s+=rect(x-14,y-14,28,28,'#665849',ink,2,4)+rect(x-10,y-10,20,20,'#9b8a73','#4c4034',1.4,3);
+  }
+  return s;
+}
+const cellar=stoneCellar();
+function stairArt(level){
+  const g=timbers();
+  let s=rect(-49,-120,98,240,'#261e1b','#251a12',2.2,2);
+  for(let i=0;i<12;i++){
+    const y=-119+i*19.9;
+    s+=plank(g,-42,y,84,19.5,1)+line(-41,y+17,41,y+17,'#ecc997',1.65)+
+      rect(-42,y,84,20,'rgba(22,16,15,'+((11-i)*.062)+')');
+  }
+  s+=both(i=>at(i*44,0,0,rect(-4.3,-120,8.6,240,'#8a4c26',ink,1.9,1.2)+
+    line(-2,-118,-2,118,'#e4ac65',1.6)+repeat(4,k=>rect(-5,-118+k*75,10,10,'#b37a42',ink,1.5,1)+rivet(0,-113+k*75,2))));
+  const icon=path('M0 25V-25M-11 -13L0 -25L11 -13','none',ink,7)+
+    path('M0 25V-25M-11 -13L0 -25L11 -13','none','#fff6c1',3);
+  return s+at(0,0,level?180:0,icon);
+}
+function hatchArt(o,level,covered,opened){
+  if(covered&&!level)return at(0,0,90,artwork(make('rug',44,0,0)));
+  const g=timbers(87);
+  let s=rect(-40,-40,80,80,'#3b261b','#23180f',2,3)+rect(-36,-36,72,72,'#161310','#c49257',2,1.5);
+  if(!level&&!opened){
+    s+=plank(g,-34,-34,68,68,5)+both(i=>ironBand(i*24-4,-34,8,68))+
+      rect(-8,-10,16,22,iron,ink,1,2)+dot(0,-3,6.6,'none',ink,4)+dot(0,-3,6.6,'none',brass,2.3)+dot(0,8,2,ink);
+    if(o.locked){
+      s+=rect(-10,22,20,14,brass,ink,1.2,2)+dot(0,27,2.5,ink)+line(0,27,0,33,ink,2);
+    }
+  }else if(o.ladder){
+    s+=both(i=>rect(i*22-3.4,-35,6.8,70,'#bc7c3e',ink,1,1))+
+      repeat(6,k=>rect(-22,-33+k*12,44,5,'#ce9050','#57331f',1,1)+line(-20,-32+k*12,20,-32+k*12,cream,.8))+
+      repeat(7,k=>rect(-34,-35+k*10,68,10,'rgba(12,9,7,'+((level?6-k:k)*.092)+')'));
+    if(level)s+=line(-28,33,28,33,brass,2);
+  }
+  return s+both(i=>both(j=>rivet(i*37,j*37,1.5)));
+}
+function passage(o,level){
+  const live=game?{...o,locked:game.locked,ladder:game.ladder}:o;
+  const content=o.id==='stair'?stairArt(level):hatchArt(live,level,game?game.covered:o.covered,game?game.opened:!o.covered&&!o.locked);
+  return '<g data-object="'+o.uid+'" transform="translate('+o.x+' '+o.y+') rotate('+o.turn*90+')" stroke-linejoin="round" stroke-linecap="round">'+content+'</g>';
+}
+function portalPreview(o){
+  const ladder=o.id==='hatch',img=ladder?hatchArt(o,0,false,false)+at(119,0,0,hatchArt(o,1,false,true)):at(0,0,-90,stairArt(0));
+  return '<svg viewBox="'+(ladder?'-52 -55 225 110':'-134 -65 268 130')+'" aria-hidden="true" stroke-linecap="round">'+img+'</svg>';
+}
+function drawBook(){
+  const bed=state.items.find(i=>i.id==='bed'&&i.area==='seven');
+  const p=bed||{x:146,y:125,turn:0};
+  return '<g data-play="book">'+at(p.x,p.y,0,book(0,0,-9,2.1)+dot(15,9,4,'#a23928',ink,1))+'</g>';
+}
+function looseLadder(){
+  const rails=both(i=>rect(-94,i*7-2,188,4,'#c78447',ink,1.3,1)+line(-93,i*7-1,93,i*7-1,cream,.8));
+  const rungs=repeat(12,i=>rect(-85+15*i,-7,4,14,'#daa162',ink,1,1));
+  return '<g data-play="take">'+at(515,490,0,rect(-96,-12,192,22,'#25160e99')+rungs+rails)+'</g>';
+}
+function border(o){
+  const {w,h}=footprint(o);
+  return at(o.x,o.y,0,both(i=>both(j=>
+    path('M'+(i*(w/2-9))+' '+(j*(h/2+4))+'h'+i*13+'v'+(-j*13),'none','#482913',4.8)+
+    path('M'+(i*(w/2-9))+' '+(j*(h/2+4))+'h'+i*13+'v'+(-j*13),'none','#fff7c0',2.4))));
+}
+function outline(b,color,fill){
+  return group(rect(b.x-b.w/2,b.y-b.h/2,b.w,b.h,fill,color,1.8,3),'','stroke-dasharray="6 4"');
+}
+function selectedArt(o){
+  if(!isPassage(o))return border(o);
+  const parts=clearance(o,state.level),pad=parts[1];
+  return border(o)+outline(pad,'#fff2b0','#ffe99334')+
+    (parts[2]?outline(parts[0],'#fff4bf','#311d1940'):'')+
+    (ghost?outline(clearance(o,1-state.level)[1],'#9fe3f6','#b0e8ff40'):'');
+}
+function badge(o,label){
+  return at(o.x,o.y,0,rect(-39,-12,78,24,'#24392ee6','#f3e5b7',1.2,9)+
+    '<text text-anchor="middle" y="4" fill="#fff3cd" font-size="12" font-weight="600">'+label+'</text>');
+}
+const baseLayers=[scene,cellar];
+room.innerHTML=defs+['ground','pieces','dusk','other','markers','focus'].map(id=>'<g id="'+id+'" '+(id==='pieces'?'':'pointer-events="none"')+'></g>').join('');
+function paint(){
+  const floor=activeLevel(),area=currentArea(),other=1-floor;
+  const main=room.closest('main');
+  if(game&&floor)main.dataset.zone=area;
+  else delete main.dataset.zone;
+  room.setAttribute('viewBox',game&&floor?(area==='seven'?'0 0 292 500':'272 0 488 500'):'0 0 760 500');
+  const furniture=state.items.filter(o=>!isPassage(o)).sort((a,b)=>assets.get(a.id).layer-assets.get(b.id).layer);
+  const visible=o=>onFloor(o,floor)&&(!game||areaOf(o,floor)===area);
+  const objs=furniture.filter(visible);
+  const links=state.items.filter(o=>isPassage(o)&&visible(o));
+  if(room.dataset.floor!==String(floor)){
+    $('ground').innerHTML=baseLayers[floor];room.dataset.floor=floor;
+  }
+  const furnitureArt=o=>piece(game&&o.id==='chest'&&o.area==='wine'?{...o,on:game.key}:o);
+  $('pieces').innerHTML=objs.map(furnitureArt).join('')+links.map(o=>passage(o,floor)).join('')+
+    (game&&area==='seven'?drawBook():'')+
+    (game&&area==='wine'&&!game.ladder&&!game.carrying?looseLadder():'');
+  $('dusk').innerHTML=shade(objs,floor||state.night);
+  let veil='';
+  if(!game&&ghost){
+    const traces=furniture.filter(o=>onFloor(o,other)).map(o=>outline(footprint(o),'#c4f6ff','#82daed40')).join('');
+    veil=group(furniture.filter(o=>onFloor(o,other)).map(piece).join(''),'','opacity=".32"')+traces+
+      (!floor?outline(box(282,250,20,500),'#c4f6ff','#a2e8ff82'):'');
+  }
+  $('other').innerHTML=veil;
+  $('markers').innerHTML=links.map(o=>o.id==='stair'?badge({...o,x:o.x+(o.turn%2?76:0),y:o.y+(o.turn%2?0:62)},floor?'Upp':'Ned'):
+    game&&game.covered?'':!game?badge(o,floor?(o.ladder?'Stege':'Öppning'):'Lucka'):'').join('');
+  $('focus').innerHTML=game?'':selectedArt(chosen());
+  room.setAttribute('aria-label',roomName(area)+' i Nyponrosen');
+}
+// A playtest is a snapshot of discoveries, never an edit to the building.
+function begin(){
+  if(drag)return;
+  const hatch=getRoute('hatch');
+  game={area:'hall',covered:hatch.covered,locked:hatch.locked,opened:false,key:false,
+    ladder:hatch.ladder,carrying:false,read:false,feedback:''};
+  display();
+}
+function playChoice(code,label,fn){
+  const button=document.createElement('button');
+  button.type='button';button.dataset.choice=code;button.textContent=label;
+  if(!$('playActions').childElementCount)button.className='primary';
+  button.onclick=()=>{
+    game.feedback='';
+    fn();display();
+  };
+  $('playActions').append(button);
+}
+function cross(o){
+  game.area=destination(o);
+  game.feedback=o.id==='stair'?(game.area==='hall'?'Du kommer upp i värmen igen.':'Trätrappan knarrar under dina steg.'):
+    (game.area==='hall'?'Du kliver upp genom luckan.':'Du klättrar ned. Rummet saknar dörr.');
+}
+function playPanel(){
+  const area=game.area,r=state.rooms[area],stairs=getRoute('stair'),hatch=getRoute('hatch');
+  const f=area==='hall'?'Bottenvåning':'Källare';
+  $('playLocation').textContent='Nyponrosen · '+f;
+  $('gameFloor').textContent=game.read?'Gästboken läst':'Nyckel 7';
+  $('gameRoom').textContent=r.name;
+  $('playDescription').textContent=r.text;
+  $('feedback').textContent=game.feedback;
+  $('inventory').textContent='Du bär med dig '+([game.key?'nyckel 7':'',game.carrying?'en stege':''].filter(Boolean).join(' och ')||'en tom väska')+'.';
+  $('mapMessage').textContent='Välj en handling eller tryck på föremålet i rummet.';
+  $('playActions').replaceChildren();
+  if(area==='wine'){
+    const chest=state.items.some(o=>o.area==='wine'&&o.id==='chest');
+    if(!game.key)playChoice('key',chest?'Undersök kistan':'Sök bland golvstenarna',()=>{
+      game.key=true;game.feedback='Du hittar en liten mässingsnyckel med siffran 7. Ett rött garnstrå sitter fast i ringen.';
+    });
+    if(!game.ladder&&!game.carrying)playChoice('take','Hämta den lösa stegen',()=>{
+      game.carrying=true;game.feedback='Du tar med dig stegen från förrådet.';
+    });
+  }
+  if(area!=='seven')playChoice('stair',area==='hall'?'Gå nedför trätrappan':'Gå uppför trätrappan',()=>cross(stairs));
+  if(area==='hall'){
+    if(game.covered)playChoice('rug','Vik undan mattan',()=>{
+      game.covered=false;game.feedback='Under mattan hittar du en lucka med en järnring.';
+    });
+    else if(game.locked)playChoice('unlock',game.key?'Lås upp med nyckel 7':'Undersök låset',()=>{
+      if(game.key){game.locked=false;game.feedback='Nyckeln passar. Låset ger efter.'}
+      else game.feedback='Siffran 7 är inristad i låset. Kanske finns nyckeln i förrådet nedanför trätrappan?';
+    });
+    else if(!game.opened)playChoice('open','Öppna luckan',()=>{
+      game.opened=true;
+      game.feedback=game.ladder?'En stege leder ned i mörkret.':'Det är för långt att hoppa. Du behöver en stege från förrådet.';
+    });
+    else if(game.ladder)playChoice('descend','Klättra nedför stegen',()=>cross(hatch));
+    else if(game.carrying)playChoice('install','Sätt stegen på plats',()=>{
+      game.carrying=false;game.ladder=true;game.feedback='Stegen står stadigt mot öppningens kant.';
+    });
+    else playChoice('gap','Titta ned i öppningen',()=>{game.feedback='Stegen saknas. Prova förrådet vid trätrappan.'});
+  }
+  if(area==='seven'){
+    playChoice('book','Läs gästboken',()=>{
+      game.read=true;
+      game.feedback='På sista raden står ditt eget namn, daterat i morgon. I marginalen har någon skrivit ”Väck mig innan det börjar brinna.”';
+    });
+    playChoice('ascend','Klättra uppför stegen',()=>cross(hatch));
+  }
+}
+function interact(e){
+  const prop=e.target.closest('[data-play]');
+  const item=state.items.find(i=>i.uid===Number(e.target.closest('[data-object]')?.dataset.object));
+  let codes=[];
+  if(prop)codes=[prop.dataset.play];
+  else if(item&&areaOf(item,activeLevel())===game.area){
+    if(item.id==='stair')codes=['stair'];
+    if(item.id==='chest')codes=['key'];
+    if(item.id==='hatch')codes=['rug','unlock','open','install','descend','gap','ascend'];
+    if(item.id==='bed')codes=['book'];
+  }
+  for(const name of codes){
+    const button=$('playActions').querySelector('[data-choice="'+name+'"]');
+    if(button){button.click();return}
+  }
+}
+const label=(o,floor=state.level)=>isPassage(o)?(o.id==='hatch'&&floor?(o.ladder?'Stege & taklucka':'Taklucka'):routes[o.id].name):assets.get(o.id).name;
+function display(){
+  const floor=activeLevel(),area=currentArea(),o=chosen(),link=isPassage(o),hatch=o.id==='hatch';
+  room.classList.toggle('playing',!!game);
+  $('editorSection').hidden=$('floorOptions').hidden=$('editTools').hidden=$('shelf').hidden=!!game;
+  $('playPanel').hidden=$('playLocation').hidden=!game;
+  $('night').hidden=!!floor;
+  $('legend').hidden=!!game||!ghost;
+  $('play').setAttribute('aria-pressed',String(!!game));
+  $('build').setAttribute('aria-pressed',String(!game));
+  $('night').setAttribute('aria-pressed',String(state.night));
+  paint();
+  if(game){playPanel();return}
+  $('up').setAttribute('aria-pressed',String(!floor));
+  $('down').setAttribute('aria-pressed',String(!!floor));
+  $('stairs').setAttribute('aria-pressed',String(o.id==='stair'));
+  $('ladder').setAttribute('aria-pressed',String(hatch));
+  $('undo').disabled=!undo.length;
+  $('floorName').textContent=floor?'Källare · −1':'Bottenvåning · 0';
+  $('roomTitle').textContent=roomName(area);
+  $('placeName').hidden=!floor;
+  $('placeName').replaceChildren(...['wine','seven'].map(k=>new Option(roomName(k),k)));
+  $('placeName').value=area;
+  $('rename').value=roomName(area);
+  $('description').value=state.rooms[area].text;
+  $('instances').replaceChildren(...state.items.filter(i=>onFloor(i,floor)).map(i=>new Option(label(i)+' · '+i.uid,i.uid)));
+  $('instances').value=o.uid;
+  $('furniture').hidden=$('duplicate').hidden=$('remove').hidden=link;
+  $('routeBox').hidden=!link;
+  $('name').textContent=label(o);
+  const {w,h}=footprint(o);
+  $('measure').textContent=w+' × '+h+' cm';
+  $('mapMessage').textContent=link?'Dra för att flytta båda ändarna. Den gula streckade ytan ska hållas fri.':'Dra föremålet eller finjustera med piltangenterna.';
+  if(link){
+    $('preview').innerHTML=portalPreview(o);
+    $('linkOptions').hidden=!hatch;
+    $('covered').checked=!!o.covered;$('locked').checked=!!o.locked;$('fixed').checked=!!o.ladder;
+    $('info').textContent=roomName('hall')+' ↔ '+roomName(routes[o.id].to);
+    $('travel').textContent='Visa andra änden '+(floor?'↑':'↓');
+    $('routeNote').textContent=hatch?'Luckan och stegen flyttas tillsammans. I provspelet kan en saknad stege hämtas i förrådet.':'Öppningen följer med till det andra planet. Du kan gå åt båda håll i provspelet.';
+  }else{
+    const a=specFor(o);
+    $('preview').innerHTML=standalone(o,Math.max(a.w,a.h)*.09);
+    $('preview').querySelector('svg').removeAttribute('height');
+    $('preview').querySelector('svg').removeAttribute('width');
+    $('sizeField').hidden=!a.sizes;
+    if(a.sizes){
+      $('size').replaceChildren(...a.sizes.map(({w,h},i)=>new Option(w+' × '+h+' cm',i)));
+      $('size').value=o.size;
+    }
+    $('finishLabel').textContent=a.material==='textile'?'Färg':'Material';
+    $('finish').replaceChildren(...finishes[a.material].map(([label],i)=>new Option(label,i)));
+    $('finish').value=o.finish;$('wear').value=o.wear;
+    $('toggle').checked=o.on&&o.wear!==2;$('toggle').disabled=o.wear===2;
+    $('action').textContent=a.action;
+  }
+  for(const b of $('shelf').children)b.setAttribute('aria-pressed',String(b.dataset.type===o.id));
+}
+function select(uid){
+  if(game||drag)return;
+  state.selected=uid;display();save();
+}
+function floorTo(f){
+  if(game||drag)return;
+  if(!onFloor(chosen(),f))state.selected=getRoute(currentArea()==='seven'?'hatch':'stair').uid;
+  state.level=f;display();save();
+}
+for(const [id,a] of assets){
+  const b=document.createElement('button');b.type='button';b.dataset.type=id;
+  b.innerHTML=standalone(make(id,1,0,0,'hall'),Math.max(a.w,a.h)*.1)+a.name;
+  b.querySelector('svg').setAttribute('aria-hidden','true');
+  b.onclick=()=>{
+    const options=state.items.filter(o=>o.id===id&&o.area===currentArea());
+    if(!options.length){add(id);return}
+    const i=options.findIndex(o=>o.uid===state.selected);
+    select(options[(i+1)%options.length].uid);
+  };
+  $('shelf').append(b);
+}
+$('play').onclick=()=>{if(!game)begin()};
+$('build').onclick=()=>{game=null;display();save()};
+$('restart').onclick=begin;
+$('up').onclick=()=>floorTo(0);$('down').onclick=()=>floorTo(1);
+$('stairs').onclick=()=>select(getRoute('stair').uid);
+$('ladder').onclick=()=>select(getRoute('hatch').uid);
+$('travel').onclick=()=>floorTo(1-state.level);
+$('placeName').onchange=e=>select(getRoute(e.target.value==='seven'?'hatch':'stair').uid);
+$('overlay').onchange=e=>{ghost=e.target.checked;display()};
+$('night').onclick=()=>{state.night=!state.night;display();save()};
+$('instances').onchange=e=>select(+e.target.value);
+$('rename').onchange=e=>edit(()=>{
+  const name=e.target.value.trim();
+  if(!name)return 'Rummet behöver ett namn.';
+  state.rooms[currentArea()].name=name;
+});
+$('description').onchange=e=>edit(()=>{state.rooms[currentArea()].text=e.target.value});
+for(const [id,prop] of [['covered','covered'],['locked','locked'],['fixed','ladder']])
+  $(id).onchange=e=>edit(o=>change(o,{[prop]:e.target.checked}));
+$('size').onchange=e=>edit(o=>change(o,{size:+e.target.value}));
+$('finish').onchange=e=>edit(o=>{o.finish=+e.target.value});
+$('wear').onchange=e=>edit(o=>{o.wear=+e.target.value});
+$('toggle').onchange=e=>edit(o=>{o.on=e.target.checked});
+$('variant').onclick=()=>edit(o=>{
+  o.seed=(o.seed+1)%100000;
+  o.finish=(o.finish+1)%finishes[assets.get(o.id).material].length;
+});
+$('rotate').onclick=()=>edit(o=>{
+  const rotated={...o,turn:(o.turn+3)%4};
+  if(!conflict(rotated,state.items)){o.turn=rotated.turn;return}
+  // Find the closest legal pose on a 5 cm grid, testing both landings.
+  let best,score=Infinity;
+  const [x,y,u,v]=zones[areaOf(o,activeLevel())];
+  for(let i=x;i<=u;i+=5)for(let j=y;j<=v;j+=5){
+    const d=(i-o.x)**2+(j-o.y)**2;
+    if(d>=score)continue;
+    const next={...rotated,x:i,y:j};
+    if(!conflict(next,state.items)){best=next;score=d}
+  }
+  if(!best)return 'Det saknas plats för att vrida. Flytta undan möbler först.';
+  Object.assign(o,best);return 'Placeringen justerades för att få plats.';
+});
+$('duplicate').onclick=()=>add(chosen().id);
+$('remove').onclick=()=>edit(o=>{
+  if(isPassage(o))return;
+  const area=currentArea();
+  state.items=state.items.filter(i=>i!==o);state.selected=getRoute(area==='seven'?'hatch':'stair').uid;
+});
+$('undo').onclick=()=>{if(!drag&&undo.length){state=JSON.parse(undo.pop());display();save()}};
+$('reset').onclick=()=>edit(()=>{state=starter();ghost=false;$('overlay').checked=false;return 'Återställt. Ångra tar dig tillbaka.'});
+function point(e){
+  return new DOMPoint(e.clientX,e.clientY).matrixTransform(room.getScreenCTM().inverse());
+}
+room.onclick=e=>{if(game)interact(e)};
+room.onpointerdown=e=>{
+  if(game||drag||e.button!==0)return;
+  const target=e.target.closest('[data-object]');if(!target)return;
+  if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+  e.preventDefault();room.setPointerCapture(e.pointerId);
+  select(+target.dataset.object);
+  const p=point(e),o=chosen();
+  drag={id:e.pointerId,x:p.x-o.x,y:p.y-o.y,before:serial(),target:room.querySelector('[data-object="'+o.uid+'"]')};
+};
+room.onpointermove=e=>{
+  if(!drag||drag.id!==e.pointerId)return;
+  const p=point(e),o=chosen(),x=Math.round(p.x-drag.x),y=Math.round(p.y-drag.y);
+  const msg=conflict({...o,x,y},state.items);
+  drag.err=msg;room.classList.toggle('blocked',!!msg);
+  $('mapMessage').textContent=msg||'Släpp för att placera.';
+  if(msg)return;
+  Object.assign(o,{x,y});
+  drag.target.setAttribute('transform','translate('+x+' '+y+') rotate('+o.turn*90+')');
+  $('focus').innerHTML=selectedArt(o);
+  if(isPassage(o))$('markers').innerHTML='';
+};
+function drop(e,cancel){
+  if(!drag||e.pointerId!==drag.id)return;
+  const {before,err}=drag;
+  if(cancel||err)state=JSON.parse(before);
+  else record(before);
+  drag=null;room.classList.remove('blocked');display();save(err);
+  if(err)$('mapMessage').textContent=err+' Flytten avbröts.';
+}
+room.onpointerup=e=>drop(e,false);
+room.onpointercancel=room.onlostpointercapture=e=>drop(e,true);
+window.addEventListener('keydown',e=>{
+  if(game||drag||e.target.matches('select,input,textarea')||e.ctrlKey||e.altKey||e.metaKey)return;
+  const dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+  if(!Object.hasOwn(dirs,e.key))return;
+  e.preventDefault();
+  const [x,y]=dirs[e.key],k=e.shiftKey?10:1;
+  edit(o=>change(o,{x:o.x+k*x,y:o.y+k*y}));
+});
+display();save();
+})();
+</script>
+</body>
+</html>
