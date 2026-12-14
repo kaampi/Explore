@@ -4,13 +4,15 @@ import { SettlementOverview, BuildingSymbol, hasStandaloneSymbol } from "./Settl
 import { BrushTerrain } from "./ForestBrush";
 import { useState } from "react";
 import type { WorldMap } from "@library/worldMap";
+import { discoveredMap, discoveryTargets } from "@library/mapDiscoveries";
 import { knownMapNodes } from "@library/mapVisibility";
 import { rectanglePoints, shapePath } from "@library/mapShapes";
 import { mapPosition } from "@library/mapGeometry";
 import { openRoutePath, routePoints } from "@library/mapRoutes";
 export function PlayerMapPreview({ map, level }: { map: WorldMap; level: string }) {
   const [discovered, setDiscovered] = useState<Set<string>>(new Set());
-  const known = knownMapNodes(map, discovered),
+  const revealed = discoveredMap(map, discovered);
+  const known = knownMapNodes(map, new Set([...discovered, ...revealed.places])),
     nodes = known.filter(
       (n) =>
         (n.parentId ?? "") === level ||
@@ -30,7 +32,7 @@ export function PlayerMapPreview({ map, level }: { map: WorldMap; level: string 
         aria-label="Map showing only discovered places"
       >
         {!level && map.landscape?.enabled && <Landscape data={map.landscape} />}
-        {map.routes.map((r) => {
+        {revealed.routes.map((r) => {
           const a = nodes.find((n) => n.id === r.from),
             b = nodes.find((n) => n.id === r.to);
           return a && b && r.access !== "hidden" ? (
@@ -50,7 +52,7 @@ export function PlayerMapPreview({ map, level }: { map: WorldMap; level: string 
               <SettlementOverview
                 node={n}
                 nodes={known}
-                routes={map.routes.filter((r) => r.access !== "hidden")}
+                routes={revealed.routes.filter((r) => r.access !== "hidden")}
               />
             ) : n.brush ? (
               <BrushTerrain
@@ -98,9 +100,25 @@ export function PlayerMapPreview({ map, level }: { map: WorldMap; level: string 
       <details className="world-map__help">
         <summary>Simulate discovery (editor only)</summary>
         <p>
-          This is an editor-only visibility simulation. The live player map remembers actual
-          arrivals; explicit story-triggered map reveals are not connected yet.
+          Try arrivals and discoveries here. This preview does not change a saved game.
         </p>
+        {discoveryTargets(map)
+          .filter((item) => item.value.startsWith("map:route:"))
+          .map(({ value, label }) => (
+            <label key={value} style={{ display: "flex", gap: 8, margin: 8 }}>
+              <input
+                type="checkbox"
+                checked={discovered.has(value)}
+                onChange={() => {
+                  const next = new Set(discovered);
+                  if (next.has(value)) next.delete(value);
+                  else next.add(value);
+                  setDiscovered(next);
+                }}
+              />
+              {label}
+            </label>
+          ))}
         {map.nodes
           .filter((n) => n.visibility && n.visibility !== "visible")
           .map((n) => (

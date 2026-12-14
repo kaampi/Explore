@@ -9,7 +9,9 @@ export function encounterCommands(game: EncounterGame): EncounterAction[] {
     player = s.actors[d.playerId]!;
   return [
     { kind: "look" },
-    ...d.interactions.map((i) => ({ kind: "interaction" as const, interactionId: i.id })),
+    ...d.interactions
+      .filter((i) => !i.search)
+      .map((i) => ({ kind: "interaction" as const, interactionId: i.id })),
     ...d.places
       .filter((p) => p.id !== player.position)
       .map((p) => ({ kind: "move" as const, to: p.id })),

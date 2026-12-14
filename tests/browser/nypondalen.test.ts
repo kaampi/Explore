@@ -274,7 +274,7 @@ it.skipIf(!chromium)(
       await page.goto(url);
       await button("Build").click();
       await page.getByRole("menuitem", { name: "Adventures", exact: true }).click();
-      await button("Nypondalen · Two roads to the city gate (Swedish)").click();
+      await button("Nypondalen · The hidden trail (Swedish)").click();
       await page.locator('[aria-label="Connections"]').click();
       const trail = "Följ skogsstigen till vagnen";
       const links = page.locator(".storyboard-connection-list button");
@@ -297,7 +297,7 @@ it.skipIf(!chromium)(
       await at("Den övergivna vagnen", "08:07");
       const ways = page.locator(".play-scene__way");
       expect(await ways.allTextContents()).toContain("Vänd till Vägskälet7 min");
-      await page.getByRole("button", { name: /Undersök vagnen/ }).click();
+      await button("Search / inspect").click();
       const found = page.getByText(/Du hittar ett sigill/);
       await found.first().waitFor();
       await at("Den övergivna vagnen", "08:07");
