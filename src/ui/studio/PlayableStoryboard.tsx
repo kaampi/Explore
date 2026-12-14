@@ -3,6 +3,9 @@ import {
   type CutsceneFilm,
   type CutscenePlacement,
 } from "../../cutscenes/schema";
+import type { WorldMap } from "../../library/worldMap";
+import { sceneRoutes } from "../../library/sceneRoutes";
+import { formatTravelTime } from "../../state/gameClock";
 import { placementWarnings } from "../../cutscenes/placementWarnings";
 import { Button } from "../components/Button";
 import { Modal } from "../components/Modal";
@@ -92,6 +95,7 @@ export function PlayableStoryboard({
   onSave,
   expanded = false,
   mapPlaces,
+  worldMap,
   onCreatePlace,
   onOpenLibrary,
   rulesets,
@@ -120,6 +124,7 @@ export function PlayableStoryboard({
   onSave?: () => void;
   expanded?: boolean;
   mapPlaces?: AdventureMapPlace[] | undefined;
+  worldMap?: WorldMap | undefined;
   /** The saved rule-sets, for the values a new scene is made with. */
   rulesets?: RulesetTemplate[];
   /** What "Beyond the story" adds when a game starts, shown with the test. */
@@ -199,6 +204,9 @@ export function PlayableStoryboard({
   const scene = campaign.scenes.find((s) => s.id === sceneId),
     link = campaign.sceneLinks.find((l) => l.id === linkId),
     facts = adventureFacts(campaign);
+  const routes = link ? sceneRoutes(link, campaign.scenes, worldMap) : [];
+  const missingRoute =
+    link?.mapRouteId && !routes.some(({ route }) => route.id === link.mapRouteId);
   const assist = useStoryboardAssist({
     campaign,
     objects: library?.objects ?? objects,
@@ -1179,6 +1187,30 @@ export function PlayableStoryboard({
               />
             </label>
           </div>
+          {(worldMap || link.mapRouteId) && (
+            <div className="storyboard-form-block">
+              <label>
+                {t("psTravelRoute")}
+                <select
+                  aria-label={t("psTravelRoute")}
+                  value={link.mapRouteId ?? ""}
+                  onChange={(event) => patchLink({ mapRouteId: event.target.value || undefined })}
+                >
+                  <option value="">{t("psNoRoute")}</option>
+                  {missingRoute && <option value={link.mapRouteId}>{t("psMissingRoute")}</option>}
+                  {routes.map(({ route, minutes }, index) => (
+                    <option key={route.id} value={route.id}>
+                      {index + 1}. {route.description || route.type || route.mode} ·{" "}
+                      {formatTravelTime(minutes)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="playable-hint" role={missingRoute ? "alert" : undefined}>
+                {missingRoute ? t("psMissingRoute") : t("psRouteHint")}
+              </p>
+            </div>
+          )}
           {flags("requiresFlags", t("psOpenAfterAllOf"))}
           <p className="playable-hint">{t("psWithNoConditionsThis")}</p>
           <details>

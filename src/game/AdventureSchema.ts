@@ -14,6 +14,8 @@ export const AdventureLinkSchema = z.object({
   requiresAbsentFlags: z.array(z.string().min(1)).default([]),
   setsFlags: z.array(z.string().min(1)).default([]),
   label: z.string().default(""),
+  /** Explicit route chosen in Storyboard. Its duration is pinned when a game starts. */
+  mapRouteId: z.string().min(1).optional(),
   /** Travel time in minutes, when the way has one. */
   minutes: z.number().int().nonnegative().optional(),
 });

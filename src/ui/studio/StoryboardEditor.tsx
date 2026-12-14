@@ -202,6 +202,7 @@ export function StoryboardEditor({
           busy={props.busy || refreshing}
           places={entries ? entries.map((entry) => entry.place) : props.places}
           mapPlaces={entries}
+          worldMap={world?.worldMap}
           openWorldNote={openWorldNote}
           expanded
         />

@@ -6,6 +6,8 @@ import { RuleSetChange } from "./RuleSetChange";
 import { BASIC_RULESET } from "../../library/basicRuleset";
 import { sceneFormat } from "../../library/sceneFormat";
 import { planNewPlace } from "../../library/campaignPlace";
+import { Button } from "../components/Button";
+import { installNypondalen } from "../../scenarios/nypondalen";
 import { installInnExample } from "../../scenarios/innVisit";
 import { installExampleOnce } from "../../scenarios/exampleLibrary";
 import { EmmaInnExampleDialog } from "./EmmaInnExampleDialog";
@@ -362,6 +364,25 @@ export function CampaignStudio({
     setNotice("Name it, pick who belongs, then build scenes in Storyboard.");
     setFreshNight(false);
     setHandoffDraft("");
+  }
+
+  async function loadNypondalen() {
+    setBusy(true);
+    setError(null);
+    try {
+      const built = await installNypondalen(repo);
+      await refresh();
+      editBaseline.current = built.campaign;
+      setDraft(built.campaign);
+      setTab("storyboard");
+      setStoryboardStep("scenes");
+      setStoryboardOpen(true);
+      setNotice(null);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Nypondalen");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function loadInnExample() {
@@ -777,6 +798,9 @@ export function CampaignStudio({
             >
               {t("cstInnRoomsExample")}
             </button>
+            <Button variant="quiet" disabled={busy} onClick={() => void loadNypondalen()}>
+              {t("cstNypondalen")}
+            </Button>
             <button
               type="button"
               className="setup-text-btn"
