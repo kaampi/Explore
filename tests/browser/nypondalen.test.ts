@@ -274,7 +274,7 @@ it.skipIf(!chromium)(
       await page.goto(url);
       await button("Build").click();
       await page.getByRole("menuitem", { name: "Adventures", exact: true }).click();
-      await button("Nypondalen · Två vägar till Stadsporten").click();
+      await button("Nypondalen · Two roads to the city gate (Swedish)").click();
       await page.locator('[aria-label="Connections"]').click();
       const trail = "Följ skogsstigen till vagnen";
       const links = page.locator(".storyboard-connection-list button");

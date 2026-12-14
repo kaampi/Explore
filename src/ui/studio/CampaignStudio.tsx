@@ -6,6 +6,7 @@ import { RuleSetChange } from "./RuleSetChange";
 import { BASIC_RULESET } from "../../library/basicRuleset";
 import { sceneFormat } from "../../library/sceneFormat";
 import { planNewPlace } from "../../library/campaignPlace";
+import { Button } from "../components/Button";
 import { installNypondalen } from "../../scenarios/nypondalen";
 import { installInnExample } from "../../scenarios/innVisit";
 import { installExampleOnce } from "../../scenarios/exampleLibrary";
@@ -797,14 +798,9 @@ export function CampaignStudio({
             >
               {t("cstInnRoomsExample")}
             </button>
-            <button
-              type="button"
-              className="setup-text-btn"
-              disabled={busy}
-              onClick={() => void loadNypondalen()}
-            >
-              Nypondalen · Två vägar till Stadsporten
-            </button>
+            <Button variant="quiet" disabled={busy} onClick={() => void loadNypondalen()}>
+              {t("cstNypondalen")}
+            </Button>
             <button
               type="button"
               className="setup-text-btn"
