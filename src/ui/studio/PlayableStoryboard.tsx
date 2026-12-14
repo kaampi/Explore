@@ -1836,6 +1836,7 @@ function SceneActions({
             <input
               type="checkbox"
               disabled={busy}
+              aria-label={t("psOnSearch")}
               checked={!!action.search}
               onChange={(event) => patch(action.id, { search: event.target.checked })}
             />
@@ -1940,6 +1941,7 @@ function SceneActions({
           <label className="playable-check">
             <input
               type="checkbox"
+              data-action-field="skill-roll"
               checked={!!action.check}
               onChange={(event) =>
                 patch(action.id, {
