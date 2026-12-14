@@ -27,6 +27,49 @@ const {pathToFileURL}=require('node:url');
       await p.mouse.up();
     };
     const start=await read();
+    const texture=area=>p.locator('#surface-'+area+' canvas').evaluate(canvas=>{
+      const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+      let sum=0;
+      for(let i=0;i<pixels.length;i+=37)sum=(Math.imul(sum,31)+pixels[i])>>>0;
+      return sum;
+    });
+    const originalFloor=await texture('hall');
+    await p.click('#floorPanel summary');
+    const samples=new Set();
+    for(const kind of ['smooth','parquet','stone','tile','earth','straw','rough']){
+      await p.selectOption('#floorKind',kind);
+      samples.add(await texture('hall'));
+      assert.equal((await read()).floors.hall.kind,kind);
+    }
+    assert.equal(samples.size,7);
+    assert.equal(await texture('hall'),originalFloor);
+    for(const field of ['wear','dirt','damp','burn']){
+      await p.locator('#floor-'+field).press('End');
+      assert.equal((await read()).floors.hall[field],100);
+      assert.notEqual(await texture('hall'),originalFloor);
+      await click('undo');
+      assert.equal(await texture('hall'),originalFloor);
+    }
+    await click('traces');
+    assert.notEqual(await texture('hall'),originalFloor);
+    await click('undo');
+    await click('down');
+    const secretFloor=await texture('seven');
+    await p.selectOption('#floorKind','tile');
+    await p.locator('#floor-damp').press('Home');
+    assert.equal((await read()).floors.wine.damp,0);
+    assert.equal(await texture('seven'),secretFloor);
+    assert.deepEqual((await read()).floors.seven,start.floors.seven);
+    const wineFloor=await texture('wine');
+    await p.reload();
+    assert.equal(await texture('wine'),wineFloor);
+    await click('play');
+    assert.equal(await texture('hall'),originalFloor);
+    await step('stair');
+    assert.equal(await texture('wine'),wineFloor);
+    await click('build');
+    await click('reset');
+    assert.deepEqual(await read(),start);
     assert.equal(start.items.find(o=>o.id==='counter').size,2);
     assert.equal(start.items.filter(o=>o.id==='chair').length,0);
     const table=start.items.find(o=>o.id==='table');
@@ -50,6 +93,7 @@ const {pathToFileURL}=require('node:url');
     // Load the previous inn with a custom room description and the last chair selected.
     const previous=JSON.parse(JSON.stringify(start));
     delete previous.version;
+    delete previous.floors;
     previous.rooms.hall.text='En doft av nypon.';
     previous.selected=8;
     for(const o of previous.items)if(o.uid>6){o.uid+=2;o.seed+=2}
@@ -61,6 +105,7 @@ const {pathToFileURL}=require('node:url');
     };
     await loadPrevious();
     const upgraded=await read();
+    assert.deepEqual(upgraded.floors,start.floors);
     assert.equal(upgraded.rooms.hall.text,previous.rooms.hall.text);
     assert.deepEqual(upgraded.items.filter(o=>o.id==='bench'),benches);
     assert.equal(upgraded.selected,benches[1].uid);
@@ -154,6 +199,6 @@ const {pathToFileURL}=require('node:url');
     await p.reload();
     assert.deepEqual(await read(),start);
     assert.deepEqual(errors,[]);
-    console.log('OK: placement, both floors, persistence, hidden rooms, ladder, playtest, responsive layout and offline loading');
+    console.log('OK: seven floor materials, wear, dirt, damp, burns, traces, placement, both floors, persistence, hidden rooms, ladder, playtest, responsive layout and offline loading');
   }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});
