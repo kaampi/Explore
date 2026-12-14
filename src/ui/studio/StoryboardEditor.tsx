@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import type { IndexedDBRepository } from "../../persistence/IndexedDBRepository";
 import type { CampaignScene, RealmTemplate } from "../../library/LibrarySchema";
 import {
@@ -37,12 +37,17 @@ export function StoryboardEditor({
   const selectScene = useRef<((id: string) => void) | null>(null);
   const [visit, setVisit] = useState(initialMapVisit);
   const returnToMap = !!initialMapVisit && initialMapVisit.worldId === props.campaign.mapWorldId;
-  const [mapOpen, setMapOpen] = useState(returnToMap),
+  const [mapOpen, setMapOpen] = useState(false),
     [mapDirty, setMapDirty] = useState(false),
     [confirmMapClose, setConfirmMapClose] = useState(false),
     [refreshing, setRefreshing] = useState(false),
     [mapError, setMapError] = useState(""),
     [built, setBuilt] = useState("");
+  // Let Storyboard show its dialog first. Mounting both dialogs in one render
+  // would put the outer dialog on top and block pointer input on the restored map.
+  useEffect(() => {
+    if (returnToMap) setMapOpen(true);
+  }, [returnToMap]);
   const mapSave = useRef<(() => Promise<boolean>) | null>(null),
     world = worlds?.find((w) => w.id === props.campaign.mapWorldId),
     entries = props.campaign.mapWorldId ? adventureMapPlaces(world, props.places) : undefined;

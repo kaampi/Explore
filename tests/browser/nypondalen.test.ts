@@ -89,6 +89,9 @@ it.skipIf(!chromium)(
       await name.waitFor();
       expect(await name.inputValue()).toBe("Den välta vagnen");
       expect(await readView()).toEqual(before);
+      // A restored map must be in front of Storyboard and accept real pointer input.
+      await map.getByRole("button", { name: "Zoom out", exact: true }).click();
+      expect((await readView())[2]).toBeLessThan(before[2]);
       const saved = await page.evaluate(`(async () => {
         ${setup}
         const [campaign] = await repo.listCampaigns();
