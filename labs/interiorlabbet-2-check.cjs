@@ -1,0 +1,290 @@
+// Run with Node and Playwright installed. Set BROWSER_CHANNEL=chrome for system Chrome.
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+
+(async()=>{
+  const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||undefined,headless:true});
+  try{
+    const p=await browser.newPage({viewport:{width:1366,height:900},reducedMotion:'reduce'});
+    p.setDefaultTimeout(4500);
+    const errors=[];
+    p.on('pageerror',e=>errors.push(e.message));
+    p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
+    p.on('request',req=>{if(/^https?:/.test(req.url()))errors.push(req.url())});
+    await p.goto(pathToFileURL(path.join(__dirname,'interiorlabbet-2.html')).href);
+    const read=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('kaampi.interior.2')));
+    const route=async id=>(await read()).items.find(o=>o.id===id);
+    const click=id=>p.click('#'+id);
+    const step=name=>p.click('[data-choice="'+name+'"]');
+    const absent=async selector=>assert.equal(await p.locator(selector).count(),0,selector);
+    const drag=async(x,y,a,b)=>{
+      const r=await p.locator('#room').boundingBox();
+      await p.mouse.move(r.x+x*r.width/760,r.y+y*r.height/500);
+      await p.mouse.down();
+      await p.mouse.move(r.x+a*r.width/760,r.y+b*r.height/500,{steps:5});
+      await p.mouse.up();
+    };
+    const start=await read();
+    const lightingTest=async()=>{
+      const signature=()=>p.evaluate(()=>{
+        const c=document.querySelector('#room > foreignObject canvas');
+        const bytes=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+        let hash=0;for(let i=0;i<bytes.length;i+=7)hash=(Math.imul(hash,31)+bytes[i])>>>0;
+        return hash;
+      });
+      const pointAt=async(x,y)=>{
+        const r=await p.locator('#room').boundingBox();
+        await p.mouse.click(r.x+x*r.width/760,r.y+y*r.height/500);
+      };
+      await click('lights');
+      const scenes=new Set();
+      for(const name of ['morning','day','night','empty','dusk']){
+        await p.selectOption('#period',name);scenes.add(await signature());
+      }
+      assert.equal(scenes.size,5);
+      const base=await signature();
+      await click('addPin');await pointAt(346,220);
+      assert.equal(await p.locator('[data-pin]').count(),3);
+      assert.notEqual(await signature(),base);
+      await drag(346,220,325,203);
+      const lamp=async()=>(await read()).lighting.dusk.hall.points[2];
+      assert.ok(Math.abs((await lamp()).x-325)<2);
+      await p.click('[aria-label="Måne"]');
+      assert.equal((await lamp()).color,'#98bbff');
+      await p.locator('#lit-height').press('Home');
+      const low=await signature();await click('pointShadow');
+      assert.notEqual(await signature(),low);
+      await click('pointShadow');await p.locator('#lit-height').press('End');
+      assert.notEqual(await signature(),low);
+      for(const field of ['radius','soft','power','flicker']){
+        await p.locator('#lit-'+field).press('End');
+        assert.ok((await lamp())[field]>=100);
+      }
+      await click('pointOn');assert.equal(await signature(),base);
+      await click('pointOn');const custom=await signature();
+      await click('pinsVisible');await absent('[data-pin]');
+      await click('play');await absent('[data-pin]');
+      assert.equal(await signature(),custom);
+      await click('lights');await click('pinsVisible');
+      await p.selectOption('#period','night');
+      assert.equal(await p.locator('[data-pin]').count(),2);
+      await p.selectOption('#period','dusk');assert.equal(await signature(),custom);
+      await p.reload();assert.equal(await signature(),custom);
+      await click('lights');await p.selectOption('#pinList','2');
+      await click('erase');assert.equal(await signature(),base);
+      await click('undo');assert.equal(await signature(),custom);
+      await click('restoreScene');assert.equal(await signature(),base);
+      await click('down');assert.equal(await p.isVisible('#lit-sun'),false);
+      await click('addPin');await pointAt(140,310);
+      assert.equal((await read()).lighting.dusk.wine.points.length,0);
+      await pointAt(441,310);
+      assert.equal((await read()).lighting.dusk.wine.points.length,1);
+      await p.selectOption('#placeName','seven');await absent('[data-pin]');
+      await click('addPin');await p.keyboard.press('Escape');
+      assert.equal(await p.getAttribute('#addPin','aria-pressed'),'false');
+      await click('reset');
+      for(const width of [320,390,768,1024,1366]){
+        await p.setViewportSize({width,height:900});
+        assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'lighting '+width);
+      }
+      await click('build');
+      await p.selectOption('#period','day');
+      await p.selectOption('#instances','3');
+      const sunlight=await signature();
+      await p.fill('#objectHeight','12');await p.locator('#objectHeight').blur();
+      assert.notEqual(await signature(),sunlight);
+      await click('undo');assert.equal(await signature(),sunlight);
+      await p.selectOption('#instances','5');
+      await p.fill('#angle','7');await p.locator('#angle').blur();
+      assert.equal((await route('bench')).tilt,7);
+      await p.fill('#angle','90');await p.locator('#angle').blur();
+      assert.equal((await route('bench')).tilt,7);
+      await p.selectOption('#instances','8');
+      const h=await p.locator('[data-spin]').boundingBox(),r=await p.locator('#room').boundingBox();
+      await p.mouse.move(h.x+h.width/2,h.y+h.height/2);await p.mouse.down();
+      await p.keyboard.down('Shift');
+      await p.mouse.move(r.x+110*r.width/760,r.y+93*r.height/500,{steps:5});
+      await p.mouse.up();await p.keyboard.up('Shift');
+      const barrel=await route('barrel');
+      assert.equal((barrel.tilt||0)%15,0);assert.ok(barrel.tilt);
+      await p.reload();assert.deepEqual(await route('barrel'),barrel);
+      await click('reset');assert.deepEqual(await read(),start);
+    };
+    await lightingTest();
+    const texture=area=>p.locator('#surface-'+area+' canvas').evaluate(canvas=>{
+      const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+      let sum=0;
+      for(let i=0;i<pixels.length;i+=37)sum=(Math.imul(sum,31)+pixels[i])>>>0;
+      return sum;
+    });
+    const originalFloor=await texture('hall');
+    await p.click('#floorPanel summary');
+    const samples=new Set();
+    for(const kind of ['smooth','parquet','stone','tile','earth','straw','rough']){
+      await p.selectOption('#floorKind',kind);
+      samples.add(await texture('hall'));
+      assert.equal((await read()).floors.hall.kind,kind);
+    }
+    assert.equal(samples.size,7);
+    assert.equal(await texture('hall'),originalFloor);
+    for(const field of ['wear','dirt','damp','burn']){
+      await p.locator('#floor-'+field).press('End');
+      assert.equal((await read()).floors.hall[field],100);
+      assert.notEqual(await texture('hall'),originalFloor);
+      await click('undo');
+      assert.equal(await texture('hall'),originalFloor);
+    }
+    await click('traces');
+    assert.notEqual(await texture('hall'),originalFloor);
+    await click('undo');
+    await click('down');
+    const secretFloor=await texture('seven');
+    await p.selectOption('#floorKind','tile');
+    await p.locator('#floor-damp').press('Home');
+    assert.equal((await read()).floors.wine.damp,0);
+    assert.equal(await texture('seven'),secretFloor);
+    assert.deepEqual((await read()).floors.seven,start.floors.seven);
+    const wineFloor=await texture('wine');
+    await p.reload();
+    assert.equal(await texture('wine'),wineFloor);
+    await click('play');
+    assert.equal(await texture('hall'),originalFloor);
+    await step('stair');
+    assert.equal(await texture('wine'),wineFloor);
+    await click('build');
+    await click('reset');
+    assert.deepEqual(await read(),start);
+    assert.equal(start.items.find(o=>o.id==='counter').size,2);
+    assert.equal(start.items.filter(o=>o.id==='chair').length,0);
+    const table=start.items.find(o=>o.id==='table');
+    const benches=start.items.filter(o=>o.id==='bench');
+    assert.deepEqual(benches.map(o=>[o.x,o.y-table.y,o.size]),[[table.x,-79,2],[table.x,79,2]]);
+    await p.click('[data-type="bench"]');
+    assert.equal(await p.textContent('#measure'),'160 × 42 cm');
+    await p.selectOption('#size','0');
+    await p.selectOption('#finish','1');
+    await click('toggle');
+    await p.reload();
+    assert.equal(await p.textContent('#measure'),'100 × 42 cm');
+    assert.equal((await route('bench')).finish,1);
+    assert.equal((await route('bench')).on,false);
+    assert.ok(await p.isVisible('[data-type="chair"]'));
+    await click('reset');
+    await click('rotate');
+    assert.equal((await route('stair')).turn,3);
+    await click('undo');
+    assert.deepEqual(await read(),start);
+    // Load the previous inn with a custom room description and the last chair selected.
+    const previous=JSON.parse(JSON.stringify(start));
+    delete previous.version;
+    delete previous.floors;
+    previous.rooms.hall.text='En doft av nypon.';
+    previous.selected=8;
+    for(const o of previous.items)if(o.uid>6){o.uid+=2;o.seed+=2}
+    previous.items.splice(4,2,...[[362,147,0],[472,147,0],[362,333,2],[472,333,2]].map(
+      ([x,y,turn],i)=>({id:'chair',uid:i+5,x,y,area:'hall',turn,seed:i+11,on:true,wear:0,finish:0})));
+    const loadPrevious=async()=>{
+      await p.evaluate(s=>localStorage.setItem('kaampi.interior.2',JSON.stringify(s)),previous);
+      await p.reload();
+    };
+    await loadPrevious();
+    const upgraded=await read();
+    assert.deepEqual(upgraded.floors,start.floors);
+    assert.equal(upgraded.rooms.hall.text,previous.rooms.hall.text);
+    assert.deepEqual(upgraded.items.filter(o=>o.id==='bench'),benches);
+    assert.equal(upgraded.selected,benches[1].uid);
+    await click('undo');
+    await p.reload();
+    assert.deepEqual((await read()).items,previous.items);
+    previous.items[4].x-=3;
+    await loadPrevious();
+    assert.deepEqual((await read()).items,previous.items);
+    await click('reset');
+    await click('ladder');
+    await click('rotate');
+    assert.equal((await route('hatch')).turn,3);
+    await click('travel');
+    assert.match(await p.getAttribute('[data-object="2"]','transform'),/rotate\(270\)/);
+    await click('undo');
+    await click('stairs');
+    await p.keyboard.press('Shift+ArrowLeft');
+    assert.equal((await route('stair')).x,652);
+    await click('travel');
+    assert.match(await p.getAttribute('[data-object="1"]','transform'),/translate\(652 /);
+    await p.reload();
+    assert.equal((await read()).level,1);
+    assert.equal((await route('stair')).x,652);
+    await click('overlay');
+    assert.ok(await p.locator('#other > *').count()>0);
+    await click('reset');
+    await click('down');
+    await drag(542,248,590,248);
+    assert.ok((await read()).items.some(o=>o.id==='lamp'&&o.area==='wine'&&Math.abs(o.x-590)<2));
+    await click('stairs');
+    await click('up');
+    const before=await read();
+    await drag(662,242,620,242);
+    assert.match(await p.textContent('#mapMessage'),/källaren/);
+    assert.deepEqual(await read(),before);
+    await click('reset');
+    await drag(662,242,680,246);
+    assert.ok(Math.abs((await route('stair')).x-680)<2);
+    await click('undo');
+    assert.deepEqual(await read(),start);
+    await click('roomTitle');
+    await p.fill('#description','Välkommen till värdshuset.');
+    await p.locator('#description').blur();
+    await click('roomTitle');
+    const edited=await read();
+    await click('play');
+    assert.equal(await p.textContent('#playDescription'),'Välkommen till värdshuset.');
+    assert.equal(await p.isVisible('#down'),false);
+    await step('rug');
+    await step('unlock');
+    await absent('[data-choice="open"]');
+    await p.locator('[data-object="1"]').click();
+    assert.equal(await p.textContent('#gameRoom'),'Vinförrådet');
+    await absent('[data-object="2"]');
+    await absent('[data-play="book"]');
+    for(const action of ['key','stair','unlock','open','descend'])await step(action);
+    assert.equal(await p.textContent('#gameRoom'),'Rum sju');
+    await absent('[data-object="1"]');
+    await p.locator('[data-play="book"]').click();
+    assert.match(await p.textContent('#feedback'),/i morgon/);
+    await step('ascend');
+    assert.equal(await p.textContent('#gameRoom'),'Skänksalen');
+    await click('restart');
+    assert.ok(await p.isVisible('[data-choice="rug"]'));
+    await click('build');
+    assert.deepEqual(await read(),edited);
+    await click('ladder');
+    for(const option of ['covered','locked','fixed'])await click(option);
+    const missing=await read();
+    await click('play');
+    await step('open');
+    await absent('[data-choice="descend"]');
+    await step('stair');
+    await p.locator('[data-play="take"]').click();
+    await absent('[data-play="take"]');
+    for(const action of ['stair','install','descend','book'])await step(action);
+    assert.equal(await p.textContent('#gameFloor'),'Gästboken läst');
+    for(const mode of ['play','build']){
+      if(mode==='build')await click(mode);
+      for(const width of [320,390,768,1024,1440]){
+        await p.setViewportSize({width,height:860});
+        assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),mode+' '+width);
+      }
+    }
+    assert.deepEqual(await read(),missing);
+    await click('reset');
+    await click('undo');
+    assert.deepEqual(await read(),missing);
+    await p.evaluate(()=>localStorage.setItem('kaampi.interior.2','{}'));
+    await p.reload();
+    assert.deepEqual(await read(),start);
+    assert.deepEqual(errors,[]);
+    console.log('OK: five scenes, free lights, shadows, height, rotation, floors, placement, storage, hidden rooms, ladder, responsive layout and offline loading');
+  }finally{await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1});
