@@ -162,6 +162,12 @@ main[data-zone]{max-width:calc(var(--room-width) + clamp(315px,30vw,420px) + 18p
 #lightingPanel #ambientSettings{padding-bottom:8px}
 #period{min-width:120px}
 #status{overflow-wrap:anywhere}
+#ceilingLabel{display:flex;align-items:center;gap:7px;font-size:14px;min-height:32px}
+@media(prefers-reduced-motion:no-preference){
+  #pieces .embers{animation:coal 2.8s ease-in-out infinite alternate}
+  @keyframes coal{0%{opacity:.79}35%{opacity:1}72%{opacity:.87}100%{opacity:.96}}
+}
+@media(max-width:580px){#ceilingLabel{font-size:12px;gap:4px}}
 @media(min-width:1101px){#shelf{grid-template-columns:repeat(13,minmax(0,1fr))}}
 @media(min-width:681px) and (max-width:1100px){#shelf{grid-template-columns:repeat(7,minmax(0,1fr))}}
 @media(max-width:850px){
@@ -199,6 +205,7 @@ main[data-zone]{max-width:calc(var(--room-width) + clamp(315px,30vw,420px) + 18p
  <div class="row" id="floorOptions">
   <div class="switches" role="group" aria-label="Våningsplan"><button id="up">0 · Bottenvåning</button><button id="down">−1 · Källare</button></div>
   <label id="overlayLabel"><input type="checkbox" id="overlay">Visa andra planet</label>
+  <label id="ceilingLabel"><input type="checkbox" id="hideCeiling">Dölj ljuskronor</label>
  </div>
  <div id="playLocation" hidden></div>
  <div class="row"><select id="period" aria-label="Ljusscenario"></select>
@@ -465,17 +472,45 @@ register({id:'counter',type:'bar-counter',name:'Bardisk',w:360,h:90,
   return s;
 }});
 register({id:'fireplace',type:'fireplace',name:'Eldstad',w:140,h:75,lit:250,material:'stone',action:'Tänd brasa',draw(g){
-  let s=rect(-69,-36,138,72,g.lo,ink,2,4)+rect(-51,-17,102,50,'#342520',ink,2,4);
-  function block(x,y,w,h){
-    return rect(x,y,w,h,g.rand()<.4?g.hi:g.base,ink,1.8,3.5)+line(x+3,y+2,x+w-4,y+2,'#fff5c798',1.2)+
-      path('M'+(x+3)+' '+(y+h-2)+'l5 -5 -1 -3','none',g.lo,1.15);
+  const r=g.rand;
+  let s=rect(-69,-36,138,72,'#302421',ink,2,4);
+  function stone(x,y,w,h){
+    const b=r(2,5),t=r(1,3);
+    return at(x,y,0,path('M0 '+b+'L'+b+' 0 L'+(w-3)+' '+t+' L'+w+' 5 V'+(h-3)+' L'+(w-4)+' '+h+' H3 L0 '+(h-4)+'Z',r()<.3?g.lo:g.base,'#231d18',1.6)+
+      line(b,1,w-4,t+1,g.hi,1.6)+line(3,h-2,w-5,h-2,'#291c1988',1.8)+
+      repeat(9,()=>ellipse(r(3,w-3),r(3,h-3),r(.3,1.9),r(.25,.85),r()<.6?'#231b155e':'#f1d8ac61'))+
+      path('M5 '+h+'l2 -4 -1 -3 4 -3','none','#241816a8',.8));
   }
-  s+=repeat(6,i=>block(-68+i*22.7,-35,22,17))+both(i=>repeat(3,j=>block(i*59-9,-17+j*17,18,16.8)));
-  s+=repeat(26,()=>dot(g.rand(-43,43),g.rand(-12,26),g.rand(1.4,4.1),g.on?'#b04421':'#68564a',ink,.7));
-  s+=both(i=>at(0,6,i*12,rect(-37,-5,74,10,'#64351f',ink,2,4)+line(-32,-1,31,-1,'#be6c36',1.8)));
-  if(g.on)s+=repeat(9,i=>at(-36+i*9,g.rand(5,14),g.rand(-17,20),path('M-8 6 Q-9 -5 2 -21 Q0 -10 8 -4 Q13 12 0 11Z','#f47d1e','#a73c16',1)+
-    path('M-4 5L0 -10Q2 0 5 5Q0 14 -4 5','#ffe880'),g.rand(.63,1.1)));
-  return s+line(-47,30,47,30,iron,4)+repeat(7,i=>line(-40+13*i,32,-40+13*i,23,ink,2));
+  const joints=[-69,-48,-20,1,29,53,69];
+  s+=repeat(6,i=>stone(joints[i],-36,joints[i+1]-joints[i],19))+
+    both(i=>repeat(3,j=>stone(i*59-10,-17+j*17.6,20,17.6)))+
+    rect(-49,-18,98,51,'#191515',ink,1.4,3);
+  for(let i=0;i<5;i++)s+=rect(-49+i*1.6,-18+i,98-i*3.2,51-i*2,'none','#100d0b32',3,4);
+  s+=repeat(84,()=>ellipse(r(-46,46),r(-14,28),r(1,5),r(.7,2.7),r()<.5?'#5c5044':'#352f2b','#271c15',.65));
+  let embers='';
+  for(let i=0;i<17;i++)embers+=ellipse(0,7,50-i*2.3,25-i*1.17,i<8?'#ef4e1119':'#ff972531');
+  embers+=repeat(69,()=>{
+    const x=r(-41,41),y=r(-11,24);
+    return at(x,y,r(-65,65),path('M-3 -1L0 -2L4 0L2 2H-1Z',r()<.7?'#d64412':'#fd9a20','#731e0c',.75),r(.45,1.15));
+  });
+  if(g.on)s+=group(embers,'','class="embers"');
+  function log(x,y,angle,length){
+    const d=length/2;
+    return at(x,y,angle,rect(-d,-5,length,11,'#1d1514','#150e0b',1.5,2.4)+
+      line(2-d,-3,d-2,-3,'#765344',1.5)+line(3-d,3,d-1,3,g.on?'#e4681f':'#56443b',1.6)+
+      repeat(9,i=>{
+        const a=-d+2+i*(length-5)/9;
+        return rect(a,-2.5,r(2,5),r(2,6),'#392925','#0d0a09',.6,1)+
+          line(a,2,a+r(-1,1),r(-2,1),i%3&&g.on?'#ff8b22':'#88776a',.78);
+      })+ellipse(d-1,0,2.6,4.6,'#604533','#1b1310',1)+ellipse(d-1,0,1.2,2.5,'#271a14'));
+  }
+  s+=log(-2,-4,-10,72)+log(2,15,7,70)+log(1,5,-27,62);
+  if(g.on)s+=group(repeat(37,i=>{
+    const x=r(-38,38),y=r(-9,23);
+    return dot(x,y,r(1.5,4.8),'#ff550c49')+line(x,y,x+r(-2,3),y+r(-2,1),i%3?'#ffc03a':'#fff0a1',r(.55,1.7));
+  }),'','class="embers"');
+  return s+both(i=>at(i*33,25,0,rect(-2,-8,4,16,'#3b3330','#161010',1.2,1)+dot(0,-8,3.3,'#605046',ink,1)))+
+    line(-46,29,46,29,'#1e1714',4)+line(-46,28,46,28,'#816851',.85);
 }});
 register({id:'lamp',type:'lamp',name:'Lykta',w:45,h:45,lit:172,layer:2,round:true,material:'metal',action:'Tänd lykta',draw(g){
   return dot(0,0,21,g.lo,ink,1.5)+dot(0,0,18,g.base,ink,1.1)+dot(0,0,15,g.on?'#ffcd56':'#798579',ink,1)+
@@ -786,7 +821,7 @@ const floorCache={};
 function renderFloor(k,f){
   const host=$('surface-'+k);if(!host)return;
   const [x,y,u,v]=zones[k],w=u-x,h=v-y;
-  const items=state.items.filter(o=>areaOf(o,Number(k!=='hall'))===k&&onFloor(o,Number(k!=='hall')));
+  const items=sceneItems().filter(o=>areaOf(o,Number(k!=='hall'))===k&&onFloor(o,Number(k!=='hall')));
   let cache=floorCache[k];
   if(!cache||cache.kind!==f.kind){
     const base=layer(w,h);material(base,k,w,h,f.kind);
@@ -826,7 +861,7 @@ const heights={table:76,chair:47,bench:45,bed:56,bookcase:185,chest:58,barrel:89
   counter:108,fireplace:118,lamp:37,stair:0,hatch:1,chandelier:208,papers:1};
 const heightOf=o=>o.height??heights[o.id];
 register({id:'chandelier',name:'Ljuskrona',type:'lamp',w:74,h:74,material:'metal',round:true,layer:3,lit:211,action:'Tända ljus',draw(g){
-  let s=dot(0,0,29,'none',ink,5)+dot(0,0,29,'none',g.base,2.4)+dot(0,0,27,'none',g.hi,.8);
+  let s=dot(0,0,29,'transparent',ink,5)+dot(0,0,29,'none',g.base,2.4)+dot(0,0,27,'none',g.hi,.8);
   s+=repeat(6,i=>at(0,0,i*60,line(0,0,0,-29,ink,2.8)+line(.4,0,.4,-29,g.hi,.8)+
     dot(0,-29,5.6,g.lo,ink,1)+dot(0,-29,4.2,g.hi,ink,.8)+dot(0,-29,3.3,'#ecdbb5',ink,.8)+
     (g.on?dot(0,-29,7,'#ffb24160')+dot(0,-29,3.2,'#ffbc51')+dot(0,-29,1.9,'#ffface'):dot(0,-29,1,ink))));
@@ -900,6 +935,15 @@ function standalone(o,pad=4){
     '<title>'+a.name+'</title><metadata>'+JSON.stringify({asset:o.id,furnitureType:a.type,furnitureSizeMeters:{width:a.w/100,depth:a.h/100},rotation:degrees(o),seed:o.seed,finish:o.finish,wear:o.wear,on:o.on})+'</metadata>'+
     at(0,0,degrees(o),artwork(o))+'</svg>';
 }
+const windows=[140,622],halfWindow=40,postWidth=4;
+function glazedWindow(x){
+  const paneWidth=halfWindow-postWidth/2;
+  return group(at(x,489,0,rect(-halfWindow-3,-10,halfWindow*2+6,20,'#483429',ink,2,1.3)+
+    both(sign=>at(sign*(halfWindow+postWidth/2)/2,0,0,
+      rect(-paneWidth/2,-8,paneWidth,16,'#7faaa9','#32231e',1.2,1)+
+      path('M-16 7L-6 -7H4L-6 7Z','#f4eac541')+line(-17,-6,17,-6,'#d7e8d5',1.2)))+
+    rect(-postWidth/2,-9,postWidth,18,'#724c33',ink,1)+line(-1,-8,-1,8,'#be8d54',.65)),'','class="window"');
+}
 function roomBase(){
   const r=makeRng(1478);
   let s=rect(0,0,760,500,'#36261e');
@@ -918,9 +962,7 @@ function roomBase(){
     }
   }
   s+=wallBeams();
-  for(const x of [140,622]){
-    s+=rect(x-43,479,86,20,'#9cc5bc',ink,2.6)+repeat(5,i=>line(x-40+i*20,480,x-40+i*20,498,ink,3));
-  }
+  s+=windows.map(glazedWindow).join('');
   s+=plank(g,330,479,100,21,2)+both(j=>rect(376+j*50,475,8,25,'#613a23',ink,2))+dot(414,488,3,brass,ink);
   return s;
 }
@@ -989,7 +1031,7 @@ function starter(){
     ['barrel',352,163,'wine',0,false],['barrel',430,163,'wine'],
     ['chest',393,267,'wine',0,false],['lamp',542,248,'wine'],
     ['bed',84,132,'seven'],['bookcase',211,100,'seven',1],
-    ['lamp',190,192,'seven'],['chandelier',530,256,'hall'],['papers',341,390,'hall'],['papers',538,180,'hall']
+    ['lamp',190,192,'seven'],['chandelier',495,220,'hall'],['papers',341,390,'hall'],['papers',538,180,'hall']
   ];
   return {version:3,period:'dusk',lighting:lightingDefaults(),level:0,selected:1,floors:defaultFloors(),
     rooms:{
@@ -1037,15 +1079,26 @@ function clearance(o,level){
   if(o.id==='hatch'&&o.covered&&!level)out.push(box(o.x,o.y,125,180,p.angle));
   return out;
 }
-function conflict(o,items){
+const suspended=o=>assets.get(o.id)?.layer===3;
+const movableOnCover=new Set(['barrel','chest','bench','chair','lamp','papers']);
+function onCover(o,hatch){
+  return o.area==='hall'&&movableOnCover.has(o.id)&&hatch.covered&&hit(footprint(o),clearance(hatch,0)[2]);
+}
+// A covered hatch is a load-bearing floor until the rug is pulled aside.
+function conflict(o,items,keepCoverFree=false){
   for(const level of [0,1]){
     if(!onFloor(o,level))continue;
     const boxes=clearance(o,level);
     const floor=level?'i källaren':'på bottenvåningen';
     if(boxes.some(b=>!inside(b,zones[areaOf(o,level)])))return 'Väggen eller vilplanet tar emot '+floor+'.';
-    if(!level&&boxes.some(b=>hit(b,entry)))return 'Håll entrén fri.';
+    if(!level&&!suspended(o)&&boxes.some(b=>hit(b,entry)))return 'Håll entrén fri.';
     for(const other of items){
       if(o.uid===other.uid||!onFloor(other,level))continue;
+      if(suspended(o)!==suspended(other))continue;
+      if(!level&&!keepCoverFree){
+        if(o.id==='hatch'&&onCover(other,o))continue;
+        if(other.id==='hatch'&&onCover(o,other))continue;
+      }
       if(!isPassage(o)&&!isPassage(other)&&assets.get(o.id).layer!==assets.get(other.id).layer)continue;
       if(clearance(other,level).some(a=>boxes.some(b=>hit(a,b)))){
         const name=isPassage(other)?routes[other.id].name:assets.get(other.id).name;
@@ -1076,7 +1129,11 @@ function validate(s){
   return Object.keys(routes).every(id=>s.items.filter(o=>o.id===id).length===1)&&
     s.items.some(o=>o.uid===s.selected&&onFloor(o,s.level))&&!s.items.some(o=>conflict(o,s.items));
 }
-let state=starter(),game=null,drag=null,ghost=false;
+let state=starter(),game=null,drag=null,ghost=false,ceilingHidden=false;
+function sceneItems(){
+  if(!game)return state.items;
+  return state.items.map(o=>game.shifted.has(o.uid)?game.shifted.get(o.uid):o).filter(Boolean);
+}
 // Keep custom seating. Only replace the original quartet at the original table.
 function upgradeSeating(saved){
   if(saved.version)return saved;
@@ -1174,17 +1231,30 @@ function stoneCellar(){
 }
 const cellar=stoneCellar();
 function stairArt(level){
-  const g=timbers();
-  let s=rect(-49,-120,98,240,'#261e1b','#251a12',2.2,2);
+  const r=makeRng(664),tones=['#90613f','#855538','#875e40','#916344','#7e5137'];
+  let s=rect(-49,-120,98,240,'#211914','#251a12',2,2);
   for(let i=0;i<12;i++){
-    const y=-119+i*19.9;
-    s+=plank(g,-42,y,84,19.5,1)+line(-41,y+17,41,y+17,'#ecc997',1.65)+
-      rect(-42,y,84,20,'rgba(22,16,15,'+((11-i)*.062)+')');
+    const y=-120+i*20,wear=r(-7,7),d=r(1,2.8);
+    // The local +Y edge meets the next higher riser, regardless of viewing floor.
+    const edge='M-42 0L-27 .6 Q'+wear+' '+d+' 31 .5 L42 0';
+    let t=path(edge+'V20H-42Z',tones[Math.floor(r(0,4.99))],'#362117',.8);
+    t+=repeat(12,j=>{
+      const x=r(-41,24),a=r(3,14);
+      return line(x,a,x+r(5,Math.min(43,41-x)),a+r(-.95,.95),j%3?'#46291682':'#e4be8257',r(.38,.93));
+    });
+    t+=ellipse(wear,8,r(15,26),5.2,'#d4b37726')+ellipse(wear,7,13,3.8,'#f3d09e19')+
+      both(j=>dot(j*34,7,1.25,'#34251e')+dot(j*34-.25,6.6,.47,'#af865c'))+
+      path('M-42 13 Q-9 16 42 13 V20 H-42Z','#2a140d4f')+
+      path('M-42 16 Q4 18 42 15 V20 H-42Z','#1b0e0a9c')+
+      line(-41,19,41,19,'#170f0ed4',1.7)+path(edge,'none','#271912',1.4);
+    if(i%3!==1)t+=path('M-40 9l8 -1 4 2 12 -1','none','#301b1499',.85);
+    s+=at(0,y,0,t)+rect(-42,y,84,20,'rgba(16,12,11,'+((11-i)*.046)+')');
   }
-  s+=both(i=>at(i*44,0,0,rect(-4.3,-120,8.6,240,'#8a4c26',ink,1.9,1.2)+
-    line(-2,-118,-2,118,'#e4ac65',1.6)+repeat(4,k=>rect(-5,-118+k*75,10,10,'#b37a42',ink,1.5,1)+rivet(0,-113+k*75,2))));
-  const icon=path('M0 25V-25M-11 -13L0 -25L11 -13','none',ink,7)+
-    path('M0 25V-25M-11 -13L0 -25L11 -13','none','#fff6c1',3);
+  s+=both(i=>at(i*44,0,0,rect(-5-i*4,-120,10,240,'#24120973')+
+    rect(-4,-120,8,240,'#67412b',ink,1.1,1.2)+line(-2,-118,-2,118,'#b38b58',1)+
+    repeat(4,k=>rect(-5,-118+k*75,10,10,'#8d5d39',ink,1,1)+rivet(0,-113+k*75,1.7))));
+  const icon=path('M0 20V-20M-9 -10L0 -20L9 -10','none','#251712ce',5)+
+    path('M0 20V-20M-9 -10L0 -20L9 -10','none','#fff0c0c9',2.1);
   return s+at(0,0,level?180:0,icon);
 }
 function hatchArt(o,level,covered,opened){
@@ -1211,7 +1281,7 @@ function passage(o,level){
   return '<g data-object="'+o.uid+'" transform="translate('+o.x+' '+o.y+') rotate('+degrees(o)+')" stroke-linejoin="round" stroke-linecap="round">'+content+'</g>';
 }
 function portalPreview(o){
-  const ladder=o.id==='hatch',img=ladder?hatchArt(o,0,false,false)+at(119,0,0,hatchArt(o,1,false,true)):at(0,0,-90,stairArt(0));
+  const ladder=o.id==='hatch',img=ladder?hatchArt(o,0,false,false)+at(119,0,0,hatchArt(o,1,false,true)):at(0,0,-90,stairArt(activeLevel()));
   return '<svg viewBox="'+(ladder?'-52 -55 225 110':'-134 -65 268 130')+'" aria-hidden="true" stroke-linecap="round">'+img+'</svg>';
 }
 function drawBook(){
@@ -1245,14 +1315,15 @@ function badge(o,label){
     '<text text-anchor="middle" y="4" fill="#fff3cd" font-size="12" font-weight="600">'+label+'</text>');
 }
 const baseLayers=[scene,cellar];
-room.innerHTML=defs+['ground','pieces','dusk','other','markers','focus'].map(id=>'<g id="'+id+'" '+(id==='pieces'?'':'pointer-events="none"')+'></g>').join('');
+room.innerHTML=defs+['ground','pieces','ceiling','other','markers','focus'].map(id=>'<g id="'+id+'" '+(id==='pieces'?'':'pointer-events="none"')+'></g>').join('');
 function paint(){
   const floor=activeLevel(),area=currentArea(),other=1-floor;
   const main=room.closest('main');
   if(game&&floor)main.dataset.zone=area;
   else delete main.dataset.zone;
   room.setAttribute('viewBox',game&&floor?(area==='seven'?'0 0 292 500':'272 0 488 500'):'0 0 760 500');
-  const furniture=state.items.filter(o=>!isPassage(o)).sort((a,b)=>assets.get(a.id).layer-assets.get(b.id).layer);
+  const furniture=sceneItems().filter(o=>!isPassage(o)&&(!ceilingHidden||lightMode||game||!suspended(o)))
+    .sort((a,b)=>assets.get(a.id).layer-assets.get(b.id).layer);
   const visible=o=>onFloor(o,floor)&&(!game||areaOf(o,floor)===area);
   const objs=furniture.filter(visible);
   const links=state.items.filter(o=>isPassage(o)&&visible(o));
@@ -1262,9 +1333,16 @@ function paint(){
   for(const k of floor?['wine','seven']:['hall'])if(!game||k===area)renderFloor(k,state.floors[k]);
   const furnitureArt=o=>piece(game&&o.id==='chest'&&o.area==='wine'?{...o,on:game.key}:
     assets.get(o.id).lit&&!settings(o.area).fixtures?{...o,on:false}:o);
-  $('pieces').innerHTML=objs.map(furnitureArt).join('')+links.map(o=>passage(o,floor)).join('')+
+  $('pieces').innerHTML=links.map(o=>passage(o,floor)).join('')+objs.filter(o=>!suspended(o)).map(furnitureArt).join('')+
     (game&&area==='seven'?drawBook():'')+
     (game&&area==='wine'&&!game.ladder&&!game.carrying?looseLadder():'');
+  // The light map describes the surface below the fixture, never the candles above it.
+  $('ceiling').setAttribute('pointer-events',game?'none':'auto');
+  $('ceiling').innerHTML=objs.filter(suspended).map(o=>{
+    const f=settings(o.area),lit=o.on&&o.wear!==2&&f.fixtures;
+    const brightness=Math.min(1.11,.32+f.ambient*.005+(lit?.58:0));
+    return group(furnitureArt(o),'','style="filter:brightness('+brightness+') saturate(.92)"');
+  }).join('');
   illuminate();
   let veil='';
   if(!game&&ghost){
@@ -1274,7 +1352,7 @@ function paint(){
   }
   $('other').innerHTML=lightMode?'':veil;
   $('markers').innerHTML=links.map(o=>o.id==='stair'?badge({...o,x:o.x-Math.sin(radians(o))*64,y:o.y+Math.cos(radians(o))*64},floor?'Upp':'Ned'):
-    game&&game.covered?'':!game?badge(o,floor?(o.ladder?'Stege':'Öppning'):'Lucka'):'').join('');
+    game||(!floor&&state.items.some(i=>onCover(i,o)))?'':badge(o,floor?(o.ladder?'Stege':'Öppning'):'Lucka')).join('');
   if(lightMode&&!game)$('markers').innerHTML='';
   $('focus').innerHTML=game||lightMode?'':selectedArt(chosen());
   drawControls();
@@ -1285,7 +1363,7 @@ function begin(){
   if(drag)return;
   const hatch=getRoute('hatch');
   game={area:'hall',covered:hatch.covered,locked:hatch.locked,opened:false,key:false,
-    ladder:hatch.ladder,carrying:false,read:false,feedback:''};
+    ladder:hatch.ladder,carrying:false,read:false,feedback:'',shifted:new Map()};
   display();
 }
 function playChoice(code,label,fn){
@@ -1302,6 +1380,21 @@ function cross(o){
   game.area=destination(o);
   game.feedback=o.id==='stair'?(game.area==='hall'?'Du kommer upp i värmen igen.':'Trätrappan knarrar under dina steg.'):
     (game.area==='hall'?'Du kliver upp genom luckan.':'Du klättrar ned. Rummet saknar dörr.');
+}
+function clearCover(obstacles){
+  for(const o of obstacles){
+    const items=sceneItems();
+    let dest=null,score=Infinity;
+    for(let x=25;x<740;x+=10)for(let y=25;y<480;y+=10){
+      const d=(x-o.x)**2+(y-o.y)**2;
+      if(d>=score)continue;
+      const candidate={...o,x,y};
+      if(!conflict(candidate,items,true)){dest=candidate;score=d}
+    }
+    // In a packed room a prop can be carried off the map for this playtest.
+    game.shifted.set(o.uid,dest);
+  }
+  game.feedback='Du flyttar undan det som står på mattan. En kant av mattan har vikt sig.';
 }
 function playPanel(){
   const area=game.area,r=state.rooms[area],stairs=getRoute('stair'),hatch=getRoute('hatch');
@@ -1325,7 +1418,12 @@ function playPanel(){
   }
   if(area!=='seven')playChoice('stair',area==='hall'?'Gå nedför trätrappan':'Gå uppför trätrappan',()=>cross(stairs));
   if(area==='hall'){
-    if(game.covered)playChoice('rug','Vik undan mattan',()=>{
+    const obstacles=game.covered?sceneItems().filter(o=>onCover(o,hatch)):[];
+    if(obstacles.length){
+      const barrels=obstacles.every(o=>o.id==='barrel');
+      playChoice('clear',barrels?(obstacles.length===1?'Rulla undan tunnan':'Rulla undan tunnorna'):'Flytta undan det som står på mattan',()=>clearCover(obstacles));
+    }
+    else if(game.covered)playChoice('rug','Vik undan mattan',()=>{
       game.covered=false;game.feedback='Under mattan hittar du en lucka med en järnring.';
     });
     else if(game.locked)playChoice('unlock',game.key?'Lås upp med nyckel 7':'Undersök låset',()=>{
@@ -1352,13 +1450,14 @@ function playPanel(){
 }
 function interact(e){
   const prop=e.target.closest('[data-play]');
-  const item=state.items.find(i=>i.uid===Number(e.target.closest('[data-object]')?.dataset.object));
+  const item=sceneItems().find(i=>i.uid===Number(e.target.closest('[data-object]')?.dataset.object));
   let codes=[];
   if(prop)codes=[prop.dataset.play];
   else if(item&&areaOf(item,activeLevel())===game.area){
     if(item.id==='stair')codes=['stair'];
     if(item.id==='chest')codes=['key'];
-    if(item.id==='hatch')codes=['rug','unlock','open','install','descend','gap','ascend'];
+    if(item.id==='hatch')codes=['clear','rug','unlock','open','install','descend','gap','ascend'];
+    if(game.covered&&onCover(item,getRoute('hatch')))codes=['clear'];
     if(item.id==='bed')codes=['book'];
   }
   for(const name of codes){
@@ -1378,7 +1477,7 @@ function mountLighting(){
     for(const [k,v] of Object.entries({width:760,height:500,'pointer-events':'none'}))node.setAttribute(k,v);
     node.style.mixBlendMode=mode;
     const c=document.createElement('canvas');c.width=cols;c.height=rows;c.style.cssText='display:block;width:100%;height:100%';
-    node.append(c);room.insertBefore(node,$('other'));
+    node.append(c);room.insertBefore(node,$('ceiling'));
     const ctx=c.getContext('2d');lightSurfaces.push({ctx,image:ctx.createImageData(cols,rows)});
   }
 }
@@ -1443,10 +1542,10 @@ function irradiance(k,l){
     if(l.sun){
       // Project each receiving surface back to the south wall, including the sill, lintel and mullions.
       const dy=480-y,dx=-dy*l.slope,dz=dy*l.rise,windowZ=z+dz;
-      const offset=Math.min(Math.abs(x+dx-140),Math.abs(x+dx-622));
-      if(offset>=40||windowZ<72||windowZ>215)continue;
-      const edge=Math.min(1,(40-offset)/4,(windowZ-72)/5,(215-windowZ)/6);
-      const frame=Math.min(1,.17+Math.min(offset%20,20-offset%20)/2);
+      const offset=Math.min(Math.abs(x+dx-windows[0]),Math.abs(x+dx-windows[1]));
+      if(offset>=halfWindow||windowZ<72||windowZ>215)continue;
+      const edge=Math.min(1,(halfWindow-offset)/4,(windowZ-72)/5,(215-windowZ)/6);
+      const frame=Math.min(1,Math.max(0,(offset-postWidth/2+1)/2));
       if(reaches(i,j,z,dx/2,dy/2,dz,-1))field[m]=edge*frame*(1-dy/1000);
     }else{
       const dx=l.x-x,dy=l.y-y,dz=l.height-z,d2=(dx*dx+dy*dy)/(l.radius*l.radius);
@@ -1487,7 +1586,7 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let lightAreas=[];
 function illuminate(){
   const floor=activeLevel(),visible=o=>onFloor(o,floor)&&(!game||areaOf(o,floor)===game.area);
-  const objects=state.items.filter(visible);
+  const objects=sceneItems().filter(visible);
   buildGeometry(objects);
   sources=[];lightAreas=game?[game.area]:floor?['seven','wine']:['hall'];
   for(const k of lightAreas){
@@ -1723,6 +1822,9 @@ function display(){
   $('legend').hidden=!!game||!ghost||lightMode;
   $('shelf').hidden=!!game||lightMode;
   $('overlayLabel').hidden=lightMode;
+  $('ceilingLabel').hidden=lightMode;
+  if(suspended(o))ceilingHidden=false;
+  $('hideCeiling').checked=ceilingHidden;
   $('objectPanel').hidden=lightMode;
   $('lightingPanel').hidden=!lightMode;
   $('play').setAttribute('aria-pressed',String(!!game));
@@ -1755,13 +1857,15 @@ function display(){
   const {w,h}=footprint(o);
   $('measure').textContent=w+' × '+h+' cm';
   $('mapMessage').textContent=(link?'Håll vilplanet fritt. ':'')+'Dra i det runda handtaget för att rotera. Skift ger steg om 15°.';
+  if(suspended(o))$('mapMessage').textContent='Ljuskronan hänger i taket. Dölj den för att komma åt möbler under den. Ljuset är kvar.';
+  if(onCover(o,getRoute('hatch')))$('mapMessage').textContent='I provspelet behöver du flytta undan föremålet för att vika undan mattan.';
   if(link){
     $('preview').innerHTML=portalPreview(o);
     $('linkOptions').hidden=!hatch;
     $('covered').checked=!!o.covered;$('locked').checked=!!o.locked;$('fixed').checked=!!o.ladder;
     $('info').textContent=roomName('hall')+' ↔ '+roomName(routes[o.id].to);
     $('travel').textContent='Visa andra änden '+(floor?'↑':'↓');
-    $('routeNote').textContent=hatch?'Luckan och stegen flyttas tillsammans. I provspelet kan en saknad stege hämtas i förrådet.':'Öppningen följer med till det andra planet. Du kan gå åt båda håll i provspelet.';
+    $('routeNote').textContent=hatch?'Du kan ställa tunnor på mattan över luckan. I provspelet kan du rulla undan dem och hämta en saknad stege i förrådet.':'Öppningen följer med till det andra planet. Du kan gå åt båda håll i provspelet.';
   }else{
     const a=specFor(o);
     $('preview').innerHTML=standalone(o,Math.max(a.w,a.h)*.09);
@@ -1812,6 +1916,11 @@ $('ladder').onclick=()=>select(getRoute('hatch').uid);
 $('travel').onclick=()=>floorTo(1-state.level);
 $('placeName').onchange=e=>select(getRoute(e.target.value==='seven'?'hatch':'stair').uid);
 $('overlay').onchange=e=>{ghost=e.target.checked;display()};
+$('hideCeiling').onchange=e=>{
+  ceilingHidden=e.target.checked;
+  if(ceilingHidden&&suspended(chosen()))select(getRoute(currentArea()==='seven'?'hatch':'stair').uid);
+  else display();
+};
 $('instances').onchange=e=>select(+e.target.value);
 $('rename').onchange=e=>edit(()=>{
   const name=e.target.value.trim();
@@ -1851,7 +1960,7 @@ $('remove').onclick=()=>edit(o=>{
   state.items=state.items.filter(i=>i!==o);state.selected=getRoute(area==='seven'?'hatch':'stair').uid;
 });
 $('undo').onclick=()=>{if(!drag&&undo.length){placing=false;state=JSON.parse(undo.pop());display();save()}};
-$('reset').onclick=()=>edit(()=>{placing=false;state=starter();ghost=false;$('overlay').checked=false;return 'Återställt. Ångra tar dig tillbaka.'});
+$('reset').onclick=()=>edit(()=>{placing=false;state=starter();ghost=false;ceilingHidden=false;$('overlay').checked=false;return 'Återställt. Ångra tar dig tillbaka.'});
 function point(e){
   return new DOMPoint(e.clientX,e.clientY).matrixTransform(room.getScreenCTM().inverse());
 }
