@@ -61,6 +61,15 @@ dialog::backdrop{background:#1b261fa6}form{display:grid;gap:15px}
 #panel .life label{font-size:13px;display:flex;align-items:center;gap:6px;min-height:25px}
 #panel .life input{margin:0;accent-color:var(--green)}
 @media(max-width:540px){nav button{font-size:clamp(10px,3vw,13px);padding:11px 1px}}
+.timeLabel{font-weight:650;font-variant-numeric:tabular-nums;padding:0 6px}
+.readout{background:#e2ebec;color:#234957;border-radius:7px;padding:10px 12px}
+.readout.warm{background:#f2dfc8;color:#834828}
+.readout b{font:normal 30px Georgia,serif}.thermalPlot{display:block;width:100%;margin:4px 0}
+.readout .sub{font-size:11px;color:inherit}.fireText{color:#954220}
+.vent{display:flex;align-items:center;justify-content:space-between;gap:6px;overflow-wrap:anywhere}
+.vent button{flex-shrink:0;padding:6px 11px}.vent+.vent{padding-top:7px;border-top:1px dotted var(--rule)}
+@media(max-width:540px){nav button{padding:10px 3px;font-size:12px}nav{display:grid;grid-template-columns:repeat(6,1fr)}}
+@media(max-width:420px){nav{grid-template-columns:repeat(3,1fr)}nav button{border-radius:4px!important}}
 </style></head>
 <body>
 <header><div class="title"><svg width="51" height="56" viewBox="0 0 60 65" aria-hidden="true">
@@ -73,7 +82,7 @@ dialog::backdrop{background:#1b261fa6}form{display:grid;gap:15px}
     <circle cx="30" cy="26" r="4.7" fill="#ffdb83"/>
    </g>
   </svg><div><div class="over">Kaampi Explore &nbsp; / &nbsp; Nypondalen</div><h1>Interiörlabbet 3</h1></div></div><nav id="modes"></nav></header>
-<div class="bar"><div class="row"><select id="project" aria-label="Hus"><option value="inn">Nyponrosen</option><option value="own">Eget hus</option></select><div id="levels" class="group"></div><button id="newLevel" title="Lägg till våningsplan">+ Plan</button></div>
+<div class="bar"><div class="row"><select id="project" aria-label="Hus"><option value="inn">Nyponrosen</option><option value="cabin">Vinterstugan</option><option value="own">Eget hus</option></select><div id="levels" class="group"></div><button id="newLevel" title="Lägg till våningsplan">+ Plan</button></div>
 <div class="row"><select id="period" aria-label="Tid på dygnet"></select><button id="undo">↶ Ångra</button><button id="redo">↷ Gör om</button></div></div>
 <main><section><div class="board"><div id="tools" class="tools"></div>
 <div class="stage" id="stage"><svg id="room" xmlns="http://www.w3.org/2000/svg" aria-label="Planritning" tabindex="0">
@@ -1604,6 +1613,205 @@ function validatePlan(f){
   }
   if(f.lights.some(p=>!roomAt(p,f)||data.obstacles.some(b=>hit(b,box(p.x,p.y,2,2)))))throw Error('Flytta ljuspunkten bort från väggen.');
 }
+// A deliberately simple game model. One step is one minute of explicitly advanced game time.
+const outside=()=>state.outside??-12,elapsed=()=>state.minutes??0;
+const roomTemp=r=>r.temperature??10;
+const celsius=n=>Number(n.toFixed(1)).toLocaleString('sv-SE')+' °C';
+const weatherWord=n=>n<0?'Iskallt':n<9?'Kallt':n<16?'Svalt':n<23?'Behagligt':n<30?'Varmt':'Hett';
+const insulation={thin:'Dragigt',normal:'Normalt',thick:'Välisolerat'};
+const emberTime=30,logTime=60;
+const fuelLeft=o=>fireState(o)==='out'?0:o.remaining??(fireState(o)==='burn'?logTime+emberTime:emberTime);
+function setHearth(o,mode){
+  o.on=mode!=='out';
+  if(mode==='glow')o.coalsOnly=true;else delete o.coalsOnly;
+  if(o.wear===2&&o.on)o.wear=0;
+  delete o.ashAt;delete o.remaining;
+}
+function winterCabin(){
+  const f=emptyFloor(800,540);
+  divide(f,[pt(500,0),pt(500,540)]);
+  const hall=roomAt(pt(250,260),f),bedroom=roomAt(pt(660,200),f);
+  Object.assign(hall,{name:'Storstuga',description:'En trave torr ved ligger intill den sotiga härden. Snö har blåst in under dörren.'});
+  Object.assign(bedroom,{name:'Sovrum',description:'En yllefilt ligger hopvikt i fotänden. Granarna skrapar mot rutan.'});
+  for(const r of rooms(f)){
+    r.temperature=-12;r.life={signs:'deserted'};r.floor.wear=76;r.ambient=58;
+  }
+  opening(f,pt(500,335),'door','closed');opening(f,pt(335,540),'door','closed');
+  opening(f,pt(0,160),'window');opening(f,pt(650,0),'window');
+  let seq=1;
+  for(const [id,x,y,turn=0,tilt=0] of [
+    ['fireplace',240,56],['barrel',66,64],['bookcase',408,45],['rug',160,301,0,3],
+    ['table',160,300,0,3],['bench',158,386,0,6],['woodChair',123,221,2,7],['woodChair',194,222,2,-9],
+    ['chest',88,485],['bed',730,155],['nightstand',631,98],['rug',650,355,1],
+    ['chest',714,489],['woodChair',558,175,1,-9]]){
+    const o=make(id,seq++,x,y,f.id,turn);
+    if(tilt)o.tilt=tilt;
+    if(['fireplace','table','barrel'].includes(id))o.on=false;
+    if(id==='rug')Object.assign(o,{pattern:'runner',wear:1});
+    f.items.push(o);
+  }
+  return {floors:{0:f},level:0,period:'dusk',seq,links:[],outside:-12,minutes:0};
+}
+function restartWinter(){
+  state.minutes=0;
+  for(const f of Object.values(state.floors)){
+    for(const r of rooms(f)){r.temperature=outside();delete r.thermalHistory}
+    for(const o of f.items)if(o.id==='fireplace')setHearth(o,'out');
+  }
+}
+function roomGates(r){
+  const walls=edges().filter(e=>e.rooms.includes(r.id));
+  const result=[];
+  for(const [index,o] of plan().openings.entries()){
+    const edge=walls.find(e=>onEdge(cm(o.position),e));
+    if(!edge||o.access==='hidden'||o.access==='locked')continue;
+    const other=rooms().find(n=>r.id!==n.id&&edge.rooms.includes(n.id));
+    result.push({o,index,other,open:o.kind==='window'?!!o.vent:o.access==='open'});
+  }
+  return result;
+}
+function simulate(minutes){
+  const nodes=new Map(),exchange=[];
+  for(const f of Object.values(state.floors)){
+    for(const r of rooms(f)){
+      const area=roomAreaMeters(building(f),r),ins={thin:1.9,normal:1,thick:.51}[r.insulation||'normal'];
+      nodes.set(r.id,{r,t:roomTemp(r),mass:Math.max(14,area+8),loss:area*.003*ins,ins,fires:[]});
+    }
+    for(const e of edges(f)){
+      const [a,b]=e.rooms.map(id=>nodes.get(id)),length=distance(e.a,e.b)/100;
+      if(b)exchange.push([a,b,length*.006]);else a.loss+=length*.009*a.ins;
+      for(const o of plan(f).openings){
+        if(!onEdge(cm(o.position,f),e))continue;
+        const width=openingWidthMeters(o);
+        if(o.kind==='window')a.loss+=width*(o.vent?1.12:.027);
+        else if(b)exchange.push([a,b,width*(o.access==='open'?1.1:.009)]);
+        else a.loss+=width*(o.access==='open'?1.95:.02);
+      }
+    }
+    for(const o of f.items)if(o.id==='fireplace'){
+      const node=nodes.get(roomAt(o,f)?.id);
+      if(node&&fuelLeft(o))node.fires.push(o);
+    }
+  }
+  for(const l of state.links){
+    const [a,b]=[l.from,l.to].map(n=>nodes.get(roomAt(l,state.floors[n])?.id));
+    if(a&&b)exchange.push([a,b,l.id==='stair'?.32:.015]);
+  }
+  const start=elapsed(),air=outside();
+  for(let m=1;m<=minutes;m++){
+    for(const n of nodes.values()){
+      let heat=0;
+      for(const o of n.fires){
+        const left=fuelLeft(o);
+        if(!left)continue;
+        heat+=left>emberTime?18:5*left/emberTime;
+        o.remaining=left-1;
+        if(o.remaining===emberTime)o.coalsOnly=true;
+        if(!o.remaining){setHearth(o,'out');o.ashAt=start+m}
+      }
+      n.delta=(air-n.t)*n.loss+heat*Math.max(0,Math.min(1,(43-n.t)/22));
+    }
+    // Compute all exchanges from the same temperatures before updating any room.
+    for(const [a,b,k] of exchange){
+      const amount=(a.t-b.t)*k;
+      a.delta-=amount;b.delta+=amount;
+    }
+    for(const n of nodes.values()){
+      const history=n.r.thermalHistory??=[[start,n.t]];
+      n.t+=n.delta/n.mass;
+      if(m%10===0){
+        history.push([start+m,n.t]);if(history.length>37)history.shift();
+      }
+      n.r.temperature=n.t;
+    }
+  }
+  state.minutes=start+minutes;
+}
+function fireClue(o){
+  if(fireState(o)==='burn')return 'Det knäpper i veden. Värmen strålar mot dig när du går närmare.';
+  if(fireState(o)==='glow')return 'Små röda kol lyser under ett tunt lager aska.';
+  if(o.ashAt!=null&&elapsed()-o.ashAt<90)return 'Glöden har slocknat, men askan är fortfarande varm.';
+  return 'Askan är grå och kall.';
+}
+function thermalAction(action){
+  const [kind,value]=action.split('-'),n=Number(value),f=floor(),r=current();
+  const o=f.items.find(o=>o.uid===n&&o.id==='fireplace'&&roomAt(o)?.id===r.id);
+  if(kind==='inspect'&&o){say(fireClue(o));$('clue-'+n).textContent=fireClue(o);return}
+  function apply(){
+    if(kind==='time'&&[10,60,240].includes(n))simulate(n);
+    else if(kind==='restart'&&!game)restartWinter();
+    else if(kind==='vent'){
+      const gate=roomGates(r).find(g=>g.index===n);
+      if(!gate)return;
+      if(gate.o.kind==='window')gate.o.vent=!gate.open;
+      else f.map=updateInteriorOpening(f.map,f.id,gate.o.id,gate.open?'closed':'open');
+    }else if(o){
+      if(kind==='feed'){
+        const left=fuelLeft(o);
+        setHearth(o,'burn');
+        o.remaining=Math.max(left,emberTime)+logTime;
+      }
+      if(kind==='quench')setHearth(o,'out');
+    }
+  }
+  if(game){apply();display()}else commit(apply);
+}
+function timeTools(){
+  const m=elapsed();
+  return '<span class="timeLabel" id="clock" title="Förfluten speltid">'+Math.floor(m/60)+' h '+(m%60)+' min</span><div class="group">'+[10,60,240].map(n=>btn('heat-time-'+n,n===10?'+10 min':'+'+(n/60)+' h')).join('')+'</div>';
+}
+function tempChart(r){
+  const h=r.thermalHistory||[],t=roomTemp(r),warm=t>=16;
+  let chart='';
+  if(h.length>1){
+    const lo=Math.min(outside(),...h.map(p=>p[1]))-2,hi=Math.max(lo+12,...h.map(p=>p[1]))+2;
+    const y=n=>+(51-48*(n-lo)/(hi-lo)).toFixed(2);
+    const points=h.map(([m,v])=>[+(258*(m-h[0][0])/(elapsed()-h[0][0]||1)).toFixed(2),y(v)].join(',')).join(' ');
+    chart='<svg class="thermalPlot" viewBox="-3 0 264 56" role="img" aria-label="Rummets temperatur de senaste '+(elapsed()-h[0][0])+' minuterna">'+
+      '<polygon points="0,56 '+points+' 258,56" fill="currentColor" opacity=".10"/>'+
+      '<line x2="258" y1="'+y(outside())+'" y2="'+y(outside())+'" stroke="#856f57" stroke-dasharray="3 4" opacity=".6"/>'+
+      '<polyline points="'+points+'" stroke="currentColor" stroke-width="2.2" fill="none"/><circle cx="258" cy="'+y(t)+'" r="3" fill="currentColor"/></svg>'+
+      '<div class="pair sub"><span>För '+(elapsed()-h[0][0])+' min sedan</span><span>Nu</span></div>';
+  }
+  return '<div class="readout '+(warm?'warm':'')+'"><div class="pair"><b id="temp">'+celsius(t)+'</b><strong>'+weatherWord(t)+'</strong></div>'+chart+'</div>';
+}
+function firePanel(r){
+  const fires=floor().items.filter(o=>o.id==='fireplace'&&roomAt(o)?.id===r.id);
+  if(!fires.length)return game?'':sect('<p class="help">Ingen eldstad här. Lägg till en under Möblera eller släpp in värme från ett annat rum.</p>');
+  return fires.map((o,i)=>{
+    const stage=fireState(o),burn=stage==='burn',left=fuelLeft(o);
+    return sect('<div class="pair"><h3>Eldstad'+(fires.length>1?' '+(i+1):'')+'</h3><b class="fireText" data-fire="'+o.uid+'">'+fireStates[stage]+'</b></div>'+
+      (game?'<p class="help" id="clue-'+o.uid+'"></p>':left?'<p class="help">'+(burn?(left-emberTime)+' min med eld, sedan 30 min glöd.':left+' min kvar av glöden.')+'</p>':'')+
+      '<div class="row">'+btn('heat-feed-'+o.uid,left?'Lägg på ved':'Tänd med ved','primary')+(left?btn('heat-quench-'+o.uid,'Släck'):'')+
+      (game?btn('heat-inspect-'+o.uid,'Undersök härden'):'')+'</div>');
+  }).join('');
+}
+function ventsPanel(r){
+  let windows=0;
+  const list=roomGates(r).map(({o,index,other,open})=>{
+    const window=o.kind==='window',name=window?'Fönster '+(++windows):other?esc(other.name):'Ytterdörr';
+    return '<div class="vent"><div>'+name+'<div class="sub">'+(open?(window?'Öppet':'Öppen'):(window?'Stängt':'Stängd'))+'</div></div>'+
+      btn('heat-vent-'+index,open?'Stäng':'Öppna')+'</div>';
+  });
+  return list.length?sect('<div class="over">Dörrar och fönster</div>'+list.join('')):'';
+}
+function heatPanel(r){
+  return sect('<div class="pair"><span class="over">'+levelName(state.level)+' · '+area(r)+'</span><span class="sub">Ute '+celsius(outside())+'</span></div>'+
+    sel('roomList',Object.fromEntries(rooms().map(q=>[q.id,q.name])),r.id,'')+tempChart(r)+sel('insulation',insulation,r.insulation||'normal','Isolering'))+
+    firePanel(r)+ventsPanel(r)+
+    sect('<div class="over">Hela huset</div><div class="pair">'+num('outside',outside(),'Utomhus °C',-50,40)+btn('heat-restart','Kallstart')+'</div>'+
+    '<p class="help">Kallstart släcker alla eldar, nollställer tiden och ger alla rum utetemperatur. Dörrar och fönster behåller sitt läge.</p>');
+}
+function thermalOverlay(r){
+  let s=path(dPath(poly(r)),'none','#ffe5a0',3);
+  for(const a of rooms()){
+    const n=roomTemp(a),t=celsius(n),w=124*factor,h=42*factor,p=centre(a);
+    const color=n<0?'#233c55':n<10?'#2f5560':n<16?'#455547':n<23?'#754325':'#883823';
+    s+=group(at(p.x,p.y,0,rect(-w/2,-h/2,w,h,color,a.id===r.id?'#ffd484':'#ffffff88',a.id===r.id?3:1.2,8*factor)+
+      txt(0,0,t,22*factor,'#fff6df')),'','data-room="'+a.id+'" data-temp="'+n.toFixed(2)+'"');
+  }
+  return s;
+}
 // Ray heights use centimetres. The mask is shared by direct light and daylight.
 let cols,rows,unit,pixels,topZ,bottomZ,owners,glow,signature='',lastLight;
 const profiles={morning:[1.15,.88,.45],day:[1.31,1,.26],dusk:[.79,.4,1],night:[.39,.06,1],empty:[.49,.33,0]};
@@ -1657,23 +1865,24 @@ function stamp(o,z,minZ=0){
 
 function fixtures(items){
   const lights=[],f={fixtures:profiles[state.period][2]*100};
-  if(f.fixtures)for(const o of items){
-    if(isPassage(o)||!o.on||o.wear===2||cold(roomAt(o)))continue;
+  for(const o of items){
+    if(isPassage(o)||!o.on||o.wear===2||o.id!=='fireplace'&&(!f.fixtures||cold(roomAt(o))))continue;
     const a=assets.get(o.id);
     const table=o.id==='table';
     if(!a?.lit&&!table)continue;
     const hearth=o.id==='fireplace',ch=o.id==='chandelier',angle=radians(o);
+    const strength=hearth&&!f.fixtures?100:f.fixtures;
     const pos=hearth?37:0,x=o.x-Math.sin(angle)*pos,y=o.y+Math.cos(angle)*pos;
     let height=hearth?Math.min(70,heightOf(o)):heightOf(o)+(table?16:0);
     if(o.id==='lamp')height+=heightOf(restingOn(o,items)||{})||0;
     const src=light(x,y,hearth?'#ff8633':table?'#ffb759':'#ffc377',
-      f.fixtures*(hearth?1.99:ch?1.34:table?1.06:1.07),hearth?342:table?98:a.lit,height,91,hearth?36:14);
+      strength*(hearth?1.99:ch?1.34:table?1.06:1.07),hearth?342:table?98:a.lit,height,91,hearth?36:14);
     src.uid=o.uid;
     if(hearth){
       // The visible mouth faces local +Y. Keep this direction independent of motion.
       src.front={x:-Math.sin(angle),y:Math.cos(angle)};
       if(fireState(o)==='glow'){
-        src.low=true;src.color='#ff561d';src.power=f.fixtures*.63;src.radius=155;src.height=Math.min(32,height);
+        src.low=true;src.color='#ff561d';src.power=strength*.63;src.radius=155;src.height=Math.min(32,height);
       }
       if(mood(roomAt(o)).embers)src.fire=o.uid;
       else src.flicker=0;
@@ -1871,7 +2080,7 @@ function gate(o,lines){
   const p=cm(o.position),e=lines.find(e=>onEdge(p,e)),w=o.widthMeters*50;
   if(!e)return '';
   const inside=roomAt(pt(p.x-20*Math.sin(angle(e)),p.y+20*Math.cos(angle(e))));
-  let s=o.kind==='window'?glazedWindow(0):doorArt(o,inside?1:-1);
+  let s=o.kind==='window'?(o.vent?rect(-59,-8,118,16,'#364746',ink,2)+both(i=>at(i*56,0,0,line(0,0,-12*i,27,'#88bdc2',5))):glazedWindow(0)):doorArt(o,inside?1:-1);
   if(mode==='build'&&selected===o.id)s+=rect(-w-7,-18,w*2+14,36,'none','#ffe288',3,4);
   return group(at(p.x,p.y,angle(e)*180/pi,s+rect(-w,-18,w*2,36,'transparent')),'','data-open="'+o.id+'"');
 }
@@ -1952,6 +2161,8 @@ function overlay(){
     if(len)s+=lengthHandles(o,b);
     if(o.id==='rug')s+=lengthHandles(o,b,true);
     if(isPassage(o)){const pad=clearance(o,f)[1];s+=at(pad.x,pad.y,degrees(o),rect(-pad.w/2,-24,pad.w,48,'#ecdd9533',cream,1.3)+txt(0,0,o.to===state.level?(o.from>o.to?'Upp':'Ned'):(o.to>o.from?'Upp':'Ned'),17,cream))}
+  }else if(mode==='heat'){
+    s+=thermalOverlay(r);
   }else if(mode==='life'){
     s+=path(dPath(poly(r)),'none','#ffdf98aa',3);
   }else if(mode==='lights'){
@@ -1978,7 +2189,7 @@ function overlay(){
   }
   $('overlay').innerHTML=s;
 }
-const modes={build:'Bygg',furnish:'Möblera',lights:'Ljussätt',life:'Stämning',play:'Provspela'};
+const modes={build:'Bygg',furnish:'Möblera',lights:'Ljussätt',life:'Stämning',heat:'Värme',play:'Provspela'};
 const tools={select:'Välj',wall:'Vägg',corner:'Hörn',door:'Dörr',window:'Fönster',erase:'Riv vägg'};
 const icons={select:'M4 3l15 10-7 1-3 7z',wall:'M3 16h10V6h8M3 14v4M21 4v4',corner:'M3 19V5h17M1 3h5v5H1z',door:'M3 21V3h18v18M6 21V6l10 3v12zM12 14h1',window:'M3 5h18v14H3zM12 5v14M2 21h20',erase:'M2 17l11-13 9 7-9 10H7zM7 11l9 7M12 21h10'};
 const tips={select:'Välj ett rum, en dörr eller ett fönster. Dra en öppning längs en vägg för att flytta den.',
@@ -1989,6 +2200,7 @@ const tips={select:'Välj ett rum, en dörr eller ett fönster. Dra en öppning 
   furnish:'Välj en möbel nedan och klicka på golvet. Dra i möbeln, vrid med cirkeln eller justera längden i ändarna.',
   lights:'Klicka i ett rum för att justera grundljuset. Dra ljuspunkterna dit du vill ha dem.',
     life:'Välj ett rum på kartan. Ställ in bruksspår och rörelse för just det rummet.',
+    heat:'Välj ett rum på kartan. Tänd en brasa och spola fram tiden ovanför kartan. Ett vedträ ger en timmes eld. I labbet finns fri tillgång till ved.',
     play:'Välj en passage i panelen. När du lämnar provspelet återgår huset till hur det såg ut innan.'};
 const levelName=n=>n===0?'Bottenvåning':n===1?'Övervåning':n===-1?'Källare':'Plan '+n;
 const key=()=> 'kaampi.interior.3.'+$('project').value;
@@ -2002,8 +2214,8 @@ function save(){
 }
 function loadHouse(){
   let saved;try{saved=JSON.parse(localStorage.getItem(key()))}catch{}
-  state=saved||($('project').value==='inn'?inn():blank());undo=[];redo=[];
-  mode='build';resetFocus();save();display();
+  state=saved||($('project').value==='inn'?inn():$('project').value==='cabin'?winterCabin():blank());undo=[];redo=[];
+  mode=$('project').value==='cabin'?'heat':'build';resetFocus();save();display();
 }
 function resetFocus(){
   tool='select';rid=rooms()[0].id;selected=null;sketch=[];draft=null;placing=null;drag=null;zoom=1;
@@ -2064,8 +2276,7 @@ function buildPanel(r){
     ($('project').value==='inn'?btn('reset','Återställ Nyponrosen','danger'):''));
 }
 function fireControl(o,r){
-  return sel('fireState',fireStates,fireState(o),'Eldstadens läge')+
-    (cold(r)?'<p class="help">Eldstaden är kall så länge rummet eller huset är övergivet.</p>':'');
+  return sel('fireState',fireStates,fireState(o),'Eldstadens läge');
 }
 function furnishPanel(r){
   const o=chosen(),spec=o&&(routes[o.id]||specFor(o));
@@ -2117,12 +2328,13 @@ function playPanel(r){
     if(o.covered&&to<state.level&&!game.found.has(o.uid)){hidden=true;continue}
     ways+=btn('go-'+o.uid,(to>state.level?'Upp':'Ned')+(o.id==='hatch'?' via stegen':' via trappan'));
   }
-  return sect('<div class="over">'+levelName(state.level)+'</div><h2>'+esc(r.name)+'</h2><p>'+esc(r.description||'Här är det stilla.')+'</p>')+
-    sect('<h3>Passager</h3>'+(ways||'<p>Ingen synlig utgång.</p>')+(hidden?btn('search','Undersök rummet'):'')+btn('stop','Tillbaka till ritningen','primary'));
+  const description=r.description==='Elden knäpper i Nyponrosens härd. På nyckelskåpet hänger en sjua.'?'På nyckelskåpet hänger en sjua.':r.description;
+  return sect('<div class="over">'+levelName(state.level)+' · '+weatherWord(roomTemp(r))+'</div><h2>'+esc(r.name)+'</h2><p>'+esc(description||'Här är det stilla.')+'</p>')+
+    sect('<h3>Passager</h3>'+(ways||'<p>Ingen synlig utgång.</p>')+(hidden?btn('search','Undersök rummet'):'')+btn('stop','Tillbaka till ritningen','primary'))+firePanel(r)+ventsPanel(r);
 }
 function panel(){
   const r=current();rid=r.id;
-  $('panel').innerHTML=({build:buildPanel,furnish:furnishPanel,lights:lightPanel,life:lifePanel,play:playPanel})[mode](r);
+  $('panel').innerHTML=({build:buildPanel,furnish:furnishPanel,lights:lightPanel,life:lifePanel,heat:heatPanel,play:playPanel})[mode](r);
   if(placing||['door','window'].includes(tool)){
     const name=placing==='pin'?'Ljuspunkt':placing?(routes[placing]||assets.get(placing)).name:tools[tool];
     $('panel').insertAdjacentHTML('afterbegin',sect('<div class="pair"><b>Placera fler · '+esc(name)+'</b>'+btn('done','Klar','primary')+'</div><p class="help">Klicka för varje placering. Esc avslutar.</p>'));
@@ -2138,12 +2350,12 @@ function display(){
   $('modes').innerHTML=switcher('mode',modes,mode);
   $('undo').disabled=!!game||!!draft||!undo.length;$('redo').disabled=!!game||!!draft||!redo.length;
   $('tools').innerHTML=(mode==='build'?switcher('tool',tools,tool):'<strong>'+esc(game?current().name:levelName(state.level))+'</strong>')+
-    '<div class="group right">'+btn('minus','−')+btn('fit',Math.round(zoom*100)+' %')+btn('plus','+')+'</div>';
+    (mode==='heat'||game?timeTools():'')+'<div class="group right">'+btn('minus','−')+btn('fit',Math.round(zoom*100)+' %')+btn('plus','+')+'</div>';
   $('tools').querySelector('[data-act=fit]').title='Visa hela huset · Zooma med mushjulet och panorera med mellanslag + dra';
   $('catalog').hidden=mode!=='furnish';
   for(const b of $('catalog').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.place===placing));
   room.classList.toggle('aim',tool!=='select'||!!placing);
-  $('foot').innerHTML='<b>'+($('project').value==='inn'?'Nyponrosen':'Eget hus')+' · '+levelName(state.level)+'</b><span>'+(game?'Provspel':stored?'Sparat i den här webbläsaren':'Kunde inte spara lokalt')+'</span>';
+  $('foot').innerHTML='<b>'+esc($('project').selectedOptions[0].textContent)+' · '+levelName(state.level)+'</b><span>'+(game?'Provspel':stored?'Sparat i den här webbläsaren':'Kunde inte spara lokalt')+'</span>';
   panel();paint();say(placing?'Klicka i ritningen för att placera. Esc avslutar.':tips[mode==='build'?tool:mode]);
 }
 const shelves={'Bord och sittplatser':['table','roundTable','nightstand','bench','woodChair','chair','stool'],
@@ -2478,7 +2690,7 @@ const effects={embers:'Glöd och enstaka gnistor',dust:'Damm i solstrålar',stea
 const mood=r=>({signs:'lived',embers:true,dust:true,steam:true,swing:true,rat:false,...r?.life});
 const cold=r=>state.period==='empty'||mood(r).signs==='deserted';
 function visibleFire(o,r){
-  return o.id==='fireplace'&&fireState(o)!=='out'&&!cold(r);
+  return o.id==='fireplace'&&fireState(o)!=='out';
 }
 function lifePanel(r){
   const cfg=mood(r),objects=items().filter(o=>roomAt(o)?.id===r.id),hearth=objects.find(o=>visibleFire(o,r))||objects.find(o=>o.id==='fireplace');
@@ -2487,7 +2699,7 @@ function lifePanel(r){
   const control=hearth&&objects.filter(o=>o.id==='fireplace').length===1?fireControl(hearth,r):'';
   return roomSection(r)+sect(preview+control+sel('life-signs',signs,cfg.signs,'Bruksspår')+
     '<div class="life">'+Object.entries(effects).map(([k,t])=>check('life-'+k,cfg[k],t)).join('')+'</div>'+
-    '<p class="help" id="lifeStatus">'+(cold(r)?'I övergivna rum är brasan kall och maten ångar inte.':hearth&&!control?'Välj en eldstad under Möblera för att ändra dess läge.':'Effekterna följer ljuset och föremålen i rummet.')+'</p>')+
+    '<p class="help" id="lifeStatus">'+(cold(r)?'En brasa kan brinna även i ett övergivet rum.':hearth&&!control?'Välj en eldstad under Möblera för att ändra dess läge.':'Effekterna följer ljuset och föremålen i rummet.')+'</p>')+
     sect('<div class="over">Hela huset</div>'+check('motion',motionAllowed(),'Rörelser och ljusfladder')+
       (reduced.matches?'<p class="help">Rörelser är avstängda i enhetens inställningar.</p>':''));
 }
@@ -2495,7 +2707,7 @@ function dressedPiece(o){
   const r=roomAt(o);
   if(!r)return piece(o);
   const dark=cold(r),cfg=mood(r);
-  const source=dark&&['fireplace','lamp','chandelier'].includes(o.id)?{...o,on:false}:o;
+  const source=dark&&['lamp','chandelier'].includes(o.id)?{...o,on:false}:o;
   let drawing=piece(source);
   if(dark&&o.id==='table')drawing=drawing.replace(/<ellipse cx="0" cy="0" rx="1.6" ry="1.6" fill="#fffde4"/,'<ellipse cx="0" cy="0" rx="1.6" ry="1.6" fill="#40281c"');
   if(cfg.signs==='clean'||!surfaces.has(o.id)||o.wear===2)return drawing;
@@ -2841,6 +3053,7 @@ function action(a){
       if(tablePlaces(o,w).length!==n)break;
     }
   });
+  if(a.startsWith('heat-'))return thermalAction(a.slice(5));
   if(a==='stop')return changeMode('build');
   if(a==='search'){
     for(const o of items().filter(o=>isPassage(o)&&roomAt(o)?.id===rid)){game.found.add(o.uid);o.covered=false}
@@ -2892,10 +3105,13 @@ $('panel').onchange=e=>{
     if(k==='fireState'){
       const hearth=mode==='life'?items().find(i=>i.id==='fireplace'&&roomAt(i)?.id===r.id):o;
       if(hearth?.id!=='fireplace'||!Object.hasOwn(fireStates,v))return;
-      hearth.on=v!=='out';
-      if(v==='glow')hearth.coalsOnly=true;else delete hearth.coalsOnly;
-      if(hearth.wear===2&&hearth.on)hearth.wear=0;
+      setHearth(hearth,v);
     }
+    else if(k==='outside'){
+      if(!t.validity.valid||!v)throw Error('Ange utetemperaturen i hela grader mellan −50 och 40.');
+      state.outside=n;
+    }
+    else if(k==='insulation')r.insulation=v;
     else if(k==='motion')state.still=!v;
     else if(k.startsWith('life-'))r.life={...r.life,[k.slice(5)]:v};
     else if(k==='name')r.name=v.trim()||r.name;
@@ -3006,8 +3222,8 @@ function beginEdit(e){
   e.preventDefault();
   if(document.activeElement.matches('input,textarea'))document.activeElement.blur();
   const p=point(e),el=document.elementFromPoint(e.clientX,e.clientY)||e.target;
-  if(mode==='life'){
-    const r=roomAt(p);
+  if(mode==='life'||mode==='heat'){
+    const r=rooms().find(n=>n.id===el.closest('[data-room]')?.dataset.room)||roomAt(p);
     if(r&&r.id!==rid){rid=r.id;panel();overlay();refreshLife()}
     return;
   }
@@ -3125,7 +3341,7 @@ window.addEventListener('keydown',e=>{
   const dir={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowRight:[1,0],ArrowLeft:[-1,0]}[e.key];
   if(o&&dir){e.preventDefault();commit(()=>movePiece(o,()=>{o.x+=dir[0]*(e.shiftKey?10:1);o.y+=dir[1]*(e.shiftKey?10:1)}))}
 });
-try{if(localStorage.getItem('kaampi.interior.3.active')==='own')$('project').value='own'}catch{}
+try{const active=localStorage.getItem('kaampi.interior.3.active');if(['own','cabin'].includes(active))$('project').value=active}catch{}
 loadHouse();
 })();
 </script>
