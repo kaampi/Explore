@@ -54,6 +54,11 @@ dialog{background:var(--paper);border:1px solid #b1a589;border-radius:12px;paddi
 dialog::backdrop{background:#1b261fa6}form{display:grid;gap:15px}
 @media(max-width:900px){main{grid-template-columns:1fr}#room{height:clamp(320px,74vw,640px)}body{padding:10px}aside{grid-template-columns:repeat(auto-fit,minmax(245px,1fr))}aside section+section{border:0;padding:0}.title svg{width:35px;height:44px}}
 @media(max-width:540px){nav{width:100%}nav button{padding:10px 5px;flex:1}.tools button{font-size:12px;padding:7px}.tools{gap:4px;padding:6px}h1{font-size:26px}header{gap:13px}#foot{font-size:11px}.bar button{font-size:12px;padding:8px}.tools button svg{margin-right:3px}.stage{background-size:8px 8px}#room{height:85vw}.bar select{padding:8px 6px;font-size:13px}}
+.hearthView{position:relative;overflow:hidden;border-radius:7px;background:radial-gradient(ellipse at 50% 70%,#724126,#332820 62%,#211d19);aspect-ratio:160/91}
+.hearthView svg,.hearthView canvas{position:absolute;width:100%;height:100%;inset:0;pointer-events:none}
+#panel .life label{font-size:13px;display:flex;align-items:center;gap:6px;min-height:25px}
+#panel .life input{margin:0;accent-color:var(--green)}
+@media(max-width:540px){nav button{font-size:clamp(10px,3vw,13px);padding:11px 1px}}
 </style></head>
 <body>
 <header><div class="title"><svg width="51" height="56" viewBox="0 0 60 65" aria-hidden="true">
@@ -70,9 +75,10 @@ dialog::backdrop{background:#1b261fa6}form{display:grid;gap:15px}
 <div class="row"><select id="period" aria-label="Tid på dygnet"></select><button id="undo">↶ Ångra</button><button id="redo">↷ Gör om</button></div></div>
 <main><section><div class="board"><div id="tools" class="tools"></div>
 <div class="stage" id="stage"><svg id="room" xmlns="http://www.w3.org/2000/svg" aria-label="Planritning" tabindex="0">
-<g id="base"></g><g id="pieces"></g>
+<g id="base"></g><g id="scuffs" pointer-events="none"></g><g id="pieces"></g><g id="fauna" pointer-events="none"></g>
 <foreignObject style="mix-blend-mode:multiply;pointer-events:none"><canvas id="shade" style="width:100%;height:100%;display:block"></canvas></foreignObject>
 <foreignObject style="mix-blend-mode:screen;pointer-events:none"><canvas id="shine" style="width:100%;height:100%;display:block"></canvas></foreignObject>
+<foreignObject id="airLayer" pointer-events="none"><canvas id="air" style="width:100%;height:100%;display:block"></canvas></foreignObject>
 <g id="walls"></g><g id="overlay"></g><g id="preview" pointer-events="none"></g></svg></div>
 <div id="foot" class="pair"></div></div><div id="hint" role="status"></div><div id="catalog"></div></section>
 <aside id="panel"></aside></main>
@@ -813,7 +819,7 @@ register({id:'fireplace',type:'fireplace',name:'Eldstad',w:140,h:75,lit:250,mate
   for(let i=0;i<17;i++)embers+=ellipse(0,7,50-i*2.3,25-i*1.17,i<8?'#ef4e1119':'#ff972531');
   embers+=repeat(69,()=>{
     const x=r(-41,41),y=r(-11,24);
-    return at(x,y,r(-65,65),path('M-3 -1L0 -2L4 0L2 2H-1Z',r()<.7?'#d64412':'#fd9a20','#731e0c',.75),r(.45,1.15));
+    return at(x,y,r(-65,65),path('M-3 -1L0 -2L4 0L2 2H-1Z',r()<.7?'#972e15':'#d56b18','#56211599',.75),r(.45,1.15));
   });
   if(g.on)s+=group(embers,'','class="embers"');
   function log(x,y,angle,length){
@@ -827,7 +833,7 @@ register({id:'fireplace',type:'fireplace',name:'Eldstad',w:140,h:75,lit:250,mate
       })+ellipse(d-1,0,2.6,4.6,'#604533','#1b1310',1)+ellipse(d-1,0,1.2,2.5,'#271a14'));
   }
   s+=log(-2,-4,-10,72)+log(2,15,7,70)+log(1,5,-27,62);
-  if(g.on)s+=group(repeat(37,i=>{
+  if(g.on)s+=group(repeat(12,i=>{
     const x=r(-38,38),y=r(-9,23);
     return dot(x,y,r(1.5,4.8),'#ff550c49')+line(x,y,x+r(-2,3),y+r(-2,1),i%3?'#ffc03a':'#fff0a1',r(.55,1.7));
   }),'','class="embers"');
@@ -1441,6 +1447,7 @@ function mergeAt(f,hit){
   const description=[keep.description,other.description].filter(Boolean).join('\n\n');
   if(description.length>800)throw Error('Korta beskrivningarna till sammanlagt 800 tecken innan du slår ihop rummen.');
   keep.description=description;other.description='';
+  if(other.life?.rat)keep.life={...keep.life,rat:true};
   f.map=removeInteriorWall(f.map,f.id,toPlan(hit.p),[keep.placeId]);
   return keep.id;
 }
@@ -1633,7 +1640,7 @@ function stamp(o,z,minZ=0){
 function fixtures(items){
   const lights=[],f={fixtures:profiles[state.period][2]*100};
   if(f.fixtures)for(const o of items){
-    if(isPassage(o)||!o.on||o.wear===2)continue;
+    if(isPassage(o)||!o.on||o.wear===2||cold(roomAt(o)))continue;
     const a=assets.get(o.id);
     const table=o.id==='table';
     if(!a?.lit&&!table)continue;
@@ -1643,10 +1650,15 @@ function fixtures(items){
     if(o.id==='lamp')height+=heightOf(restingOn(o,items)||{})||0;
     const src=light(x,y,hearth?'#ff8633':table?'#ffb759':'#ffc377',
       f.fixtures*(hearth?1.72:ch?1.34:table?1.06:1.07),hearth?235:table?98:a.lit,height,91,hearth?36:14);
-    src.uid=o.uid;lights.push(src);
+    src.uid=o.uid;
+    if(hearth){
+      if(mood(roomAt(o)).embers)src.fire=o.uid;
+      else src.flicker=0;
+    }
+    lights.push(src);
   }
 
-  if(f.fixtures)for(const l of floor().lights)if(l.on)lights.push({...l,power:l.power*f.fixtures/100});
+  if(f.fixtures)for(const l of floor().lights)if(l.on&&!cold(roomAt(l)))lights.push({...l,power:l.power*f.fixtures/100});
   return lights;
 }
 function clearRay(i,j,z,dx,dy,dz,id,shadows=true){
@@ -1687,17 +1699,19 @@ function cast(l){
       const edge=Math.min(1,(halfWindow-offset)/4,(offset-postWidth/2)/1.6,(h-72)/5,(212-h)/5);
       const run=d-10/l.incidence;
       if(run<=0||inWingShadow(sky,l.x+u,l.y+v,h))continue;
-      if(clearRay(i,j,z,run*sky.sx,run*sky.sy,run*sky.rise,-2))a[m]+=edge*(1-d/800);
+      if(clearRay(i,j,z,run*sky.sx,run*sky.sy,run*sky.rise,-2)){
+        a[m]+=edge*(1-d/800);if(edge>.4)beamCells[m]=1;
+      }
     }else{
       const d2=(dx*dx+dy*dy)/limit;if(d2>=1)continue;
       const dz=l.height-z,soft=l.soft/100,t=Math.min(1,(1-Math.sqrt(d2))/(.04+.96*soft));
       if(clearRay(i,j,z,dx,dy,dz,l.uid,l.shadows))a[m]=t*t*(3-2*t)/(1+d2*(1+soft*4)+.48*dz*dz/limit);
     }
   }
-  return {a,power:l.power/100,flicker:l.flicker||0,rgb:[1,3,5].map(i=>parseInt(l.color.slice(i,i+2),16)/255)};
+  return {a,power:l.power/100,fire:l.fire,flicker:l.flicker||0,rgb:[1,3,5].map(i=>parseInt(l.color.slice(i,i+2),16)/255)};
 }
 function illuminate(){
-  const f=floor(),all=items(),key=JSON.stringify([f.id,f.w,f.h,rooms().map(r=>[r.roomPolygon,r.ambient]),plan().openings,all,f.lights,state.period,state.sunFrom]);
+  const f=floor(),all=items(),key=JSON.stringify([f.id,f.w,f.h,rooms().map(r=>[r.roomPolygon,r.ambient,cold(r),mood(r).embers]),plan().openings,all,f.lights,state.period,state.sunFrom]);
   if(signature===key)return;
   signature=key;unit=Math.max(2.5,Math.max(f.w,f.h)/430);cols=Math.ceil(f.w/unit);rows=Math.ceil(f.h/unit);pixels=cols*rows;
   topZ=new Float32Array(pixels);bottomZ=new Float32Array(pixels);owners=new Int32Array(pixels);
@@ -1734,6 +1748,7 @@ function illuminate(){
     const canvas=$(id);canvas.width=cols;canvas.height=rows;const ctx=canvas.getContext('2d');
     return {ctx,img:ctx.createImageData(cols,rows)};
   });
+  beamCells=new Uint8Array(pixels);
   glow={ambient,buffers,fields:lights.map(cast),flux:new Float32Array(pixels*3)};
   blend(performance.now());
 }
@@ -1741,9 +1756,9 @@ function blend(t){
   if(!glow)return;
   const {ambient,buffers,fields,flux}=glow;
   flux.fill(0);
-  fields.forEach(({a,power,flicker,rgb},n)=>{
+  fields.forEach(({a,power,flicker,rgb,fire},n)=>{
     const phase=t*.006+n*27;
-    const p=power*(1+(reduced.matches?0:flicker*.002*(Math.sin(phase)+.44*Math.sin(phase*2.7))));
+    const p=power*(motionAllowed()?(fire?heatPulse(t/1000,fire):1+flicker*.002*(Math.sin(phase)+.44*Math.sin(phase*2.7))):1);
     for(let i=0;i<pixels;i++)if(a[i]){
       const f=a[i]*p;flux[i*3]+=f*rgb[0];flux[i*3+1]+=f*rgb[1];flux[i*3+2]+=f*rgb[2];
     }
@@ -1759,7 +1774,6 @@ function blend(t){
   }
   for(const {ctx,img} of buffers)ctx.putImageData(img,0,0);
 }
-setInterval(()=>{if(!document.hidden&&!reduced.matches&&!drag&&glow?.fields.some(s=>s.flicker))blend(performance.now())},105);
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const dPath=(points,close=true)=>'M'+points.map(p=>p.x+','+p.y).join('L')+(close?'Z':'');
 const fmt=n=>Number(n.toFixed(2)).toLocaleString('sv-SE'),metres=n=>fmt(n/100)+' m';
@@ -1847,7 +1861,7 @@ function centre(r){
   return result;
 }
 function furniture(o){
-  if(!isPassage(o))return piece(o);
+  if(!isPassage(o))return dressedPiece(o);
   const lower=state.level===Math.min(o.from,o.to);
   const s=o.id==='hatch'?hatchArt(o,lower,o.covered,false):stairArt(lower);
   return group(at(o.x,o.y,degrees(o),s),'','data-object="'+o.uid+'"');
@@ -1878,7 +1892,7 @@ function paint(){
   const joints=new Map(lines.flatMap(e=>[e.a,e.b]).map(p=>[p.x.toFixed(2)+','+p.y.toFixed(2),p]));
   $('walls').innerHTML=lines.map(wallArt).join('')+[...joints.values()].map(p=>at(p.x,p.y,0,rect(-12,-12,24,24,'#61412c',ink,2,2)+rect(-8,-8,16,16,'none','#bd8b58',1)+rivet(0,0,2))).join('')+
     plan().openings.map(o=>gate(o,lines)).join('');
-  illuminate();overlay();$('preview').innerHTML='';
+  illuminate();overlay();$('preview').innerHTML='';refreshLife();
 }
 function overlay(){
   const f=floor(),r=current(),o=chosen();
@@ -1904,6 +1918,8 @@ function overlay(){
     if(len)s+=lengthHandles(o,b);
     if(o.id==='rug')s+=lengthHandles(o,b,true);
     if(isPassage(o)){const pad=clearance(o,f)[1];s+=at(pad.x,pad.y,degrees(o),rect(-pad.w/2,-24,pad.w,48,'#ecdd9533',cream,1.3)+txt(0,0,o.to===state.level?(o.from>o.to?'Upp':'Ned'):(o.to>o.from?'Upp':'Ned'),17,cream))}
+  }else if(mode==='life'){
+    s+=path(dPath(poly(r)),'none','#ffdf98aa',3);
   }else if(mode==='lights'){
     for(const l of f.lights)s+=group((l.uid===selected?dot(l.x,l.y,l.radius,'none','#ffd9809e',2):'')+dot(l.x,l.y,16,l.uid===selected?'#2f6147':'#4e3728',cream,2)+dot(l.x,l.y,8,l.color),'','data-pin="'+l.uid+'" data-drag="1"');
   }else if(mode==='play'&&r){
@@ -1915,7 +1931,7 @@ function overlay(){
   }
   $('overlay').innerHTML=s;
 }
-const modes={build:'Bygg',furnish:'Möblera',lights:'Ljussätt',play:'Provspela'};
+const modes={build:'Bygg',furnish:'Möblera',lights:'Ljussätt',life:'Stämning',play:'Provspela'};
 const tools={select:'Välj',wall:'Vägg',corner:'Hörn',door:'Dörr',window:'Fönster',erase:'Riv vägg'};
 const icons={select:'M4 3l15 10-7 1-3 7z',wall:'M3 16h10V6h8M3 14v4M21 4v4',corner:'M3 19V5h17M1 3h5v5H1z',door:'M3 21V3h18v18M6 21V6l10 3v12zM12 14h1',window:'M3 5h18v14H3zM12 5v14M2 21h20',erase:'M2 17l11-13 9 7-9 10H7zM7 11l9 7M12 21h10'};
 const tips={select:'Välj ett rum, en dörr eller ett fönster. Dra en öppning längs en vägg för att flytta den.',
@@ -1925,7 +1941,8 @@ const tips={select:'Välj ett rum, en dörr eller ett fönster. Dra en öppning 
   door:'Klicka på en vägg för att sätta in en dörr på 90 cm.',window:'Klicka på en yttervägg för att sätta in ett tvådelat fönster på 120 cm.',
   furnish:'Välj en möbel nedan och klicka på golvet. Dra i möbeln, vrid med cirkeln eller justera längden i ändarna.',
   lights:'Klicka i ett rum för att justera grundljuset. Dra ljuspunkterna dit du vill ha dem.',
-  play:'Välj en passage i panelen. När du lämnar provspelet återgår huset till hur det såg ut innan.'};
+    life:'Välj ett rum på kartan. Ställ in bruksspår och rörelse för just det rummet.',
+    play:'Välj en passage i panelen. När du lämnar provspelet återgår huset till hur det såg ut innan.'};
 const levelName=n=>n===0?'Bottenvåning':n===1?'Övervåning':n===-1?'Källare':'Plan '+n;
 const key=()=> 'kaampi.interior.3.'+$('project').value;
 let state,mode='build',tool='select',rid,selected,grid=false,labels=true,zoom=1,drag=null,sketch=[],draft=null,placing=null,undo=[],redo=[],game=null,stored=true;
@@ -2053,7 +2070,7 @@ function playPanel(r){
 }
 function panel(){
   const r=current();rid=r.id;
-  $('panel').innerHTML=({build:buildPanel,furnish:furnishPanel,lights:lightPanel,play:playPanel})[mode](r);
+  $('panel').innerHTML=({build:buildPanel,furnish:furnishPanel,lights:lightPanel,life:lifePanel,play:playPanel})[mode](r);
   if($('targetLevel'))targetLevel=Number($('targetLevel').value);
 }
 function display(){
@@ -2077,6 +2094,349 @@ const shelves={'Bord och sittplatser':['table','roundTable','nightstand','bench'
   'Rum och belysning':['bed','rug','bookcase','chest','papers','fireplace','lamp','chandelier']};
 $('catalog').innerHTML=Object.entries(shelves).map(([name,ids])=>'<section><div class="over">'+name+'</div><div class="shelf">'+
   ids.map((id,i)=>'<button data-place="'+id+'">'+standalone(make(id,i+1,0,0),3)+assets.get(id).name+'</button>').join('')+'</div></section>').join('');
+// Render a small field of incandescent gas and coals over the three logs.
+// No flame outlines. Dark bark interrupts the light, with moving hot seams at the edges.
+const grain=Float32Array.from({length:65536},makeRng(978137).bind(null,0,1));
+function noise(x,y){
+  const i=Math.floor(x),j=Math.floor(y),p=(i&255)+((j&255)<<8),q=((i+1)&255)+((j&255)<<8);
+  let u=x-i,v=y-j;u*=u*(3-2*u);v*=v*(3-2*v);
+  return (grain[p]*(1-u)+grain[q]*u)*(1-v)+(grain[(p+256)&65535]*(1-u)+grain[(q+256)&65535]*u)*v;
+}
+const heatPulse=(t,id)=>.83+.24*noise(id*11,t*2.7)+.13*noise(id*9+4,t*7.7)+.08*Math.sin(2.8*t+id);
+function hotBed(){
+  const c=document.createElement('canvas');c.width=192;c.height=98;
+  const ctx=c.getContext('2d'),img=ctx.createImageData(c.width,c.height);
+  const fuel=new Float32Array(c.width*c.height),cracks=new Float32Array(fuel.length);
+  const logs=[[-2,-4,-10,72],[2,15,7,70],[1,5,-27,62]].map(([x,y,a,l])=>({x,y,c:Math.cos(a*pi/180),s:Math.sin(a*pi/180),l}));
+  for(let m=0;m<fuel.length;m++){
+    const x=(m%192)/2-48,y=(m/192|0)/2-17;
+    let seam=0,bark=1;
+    for(const log of logs){
+      const u=(x-log.x)*log.c+(y-log.y)*log.s,v=(y-log.y)*log.c-(x-log.x)*log.s;
+      if(Math.abs(u)>log.l/2)continue;
+      if(Math.abs(v)<5){
+        bark=.23;seam=noise(u*.67,v*.16)>.75?.53:0;
+      }
+      if(Math.abs(v-4)<1.15)seam=.9;
+    }
+    const fall=Math.max(0,1-(x/47)**2-((y-6)/24)**2);
+    const coal=noise(x*.28+37,y*.38+80);
+    fuel[m]=Math.sqrt(fall)*bark*(.35+.79*coal);
+    cracks[m]=seam*(.35+coal)*Math.sqrt(fall);
+  }
+  return {c,ctx,img,fuel,cracks};
+}
+let heatMap;
+function bloom(ctx,x,y,radius,fill){
+  const g=ctx.createRadialGradient(x,y,0,x,y,radius);g.addColorStop(0,fill);g.addColorStop(1,'rgba(255,73,4,0)');
+  ctx.fillStyle=g;ctx.fillRect(x-radius,y-radius,radius*2,radius*2);
+}
+function heat(ctx,t,id,sparks){
+  heatMap??=hotBed();
+  const {c,ctx:target,img,fuel,cracks}=heatMap,rgba=img.data,pulse=heatPulse(t,id);
+  const time=t+id*13.72;
+  for(let j=0;j<98;j++){
+    const v=j*.5-17,drift=2.7*noise(31,v*.095+t*2)+1.2*Math.sin(t*3+v*.17);
+    for(let i=0;i<192;i++){
+      const m=j*192+i,k=4*m;
+      if(!fuel[m]&&!cracks[m]){rgba[k+3]=0;continue}
+      const u=i*.5-48;
+      const eddy=noise((u+drift)*.135,(v+time*19)*.089);
+      const curl=noise((u+eddy*9)*.055+id,(v+time*10)*.084);
+      const flare=Math.max(0,eddy*.55+curl*.75-.56);
+      const value=pulse*(cracks[m]*(.28+eddy)+fuel[m]*(.38+flare*2.5)+Math.max(0,flare-.30)*.55);
+      rgba[k]=255;rgba[k+1]=Math.min(237,23+value*133);rgba[k+2]=Math.max(0,value*119-95);
+      rgba[k+3]=Math.min(244,225*value**1.45);
+    }
+  }
+  target.putImageData(img,0,0);
+  ctx.save();
+  ctx.globalAlpha=Math.min(1,pulse*.8);
+  bloom(ctx,1,6,56,'rgba(255,83,4,.34)');
+  for(const s of [-1,1])bloom(ctx,45*s,1,34,'rgba(255,106,14,'+(.14+.27*noise(s*10,time*2))+')');
+  bloom(ctx,0,-13,46,'rgba(255,103,12,.32)');
+  ctx.drawImage(c,-48,-17,96,49);
+  if(sparks)for(let i=0;i<7;i++){
+    const cycle=time/(2.8+i*.87)+i*.164,age=(cycle-Math.floor(cycle))*6;
+    if(age>=1)continue;
+    const seed=noise(i*13,Math.floor(cycle)),x=seed*61-30+age*7*Math.sin(6*age+i),y=14-39*age-i*.76;
+    ctx.globalAlpha=Math.sin(pi*age)**.7;
+    bloom(ctx,x,y,3,'#ff7609c0');ctx.strokeStyle='#ffdf86';ctx.lineWidth=.85;
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-.8*Math.cos(age*5),y+1+age*1.6);ctx.stroke();
+  }
+  ctx.restore();
+}
+// The animal belongs to one room. Find paths on a clearance grid and prefer cover.
+// Block whole footprints, including stairs, so it never cuts through a bed or barrel.
+function ratRoute(r){
+  const step=12,bounds=polygonBounds(poly(r)),w=Math.ceil(bounds.width/step),h=Math.ceil(bounds.height/step);
+  const blocks=edges().filter(e=>e.rooms.includes(r.id)).map(wallBox);
+  for(const o of items()){
+    const layer=assets.get(o.id)?.layer;
+    if(layer!==0&&layer!==3&&!restingOn(o,floor().items))blocks.push(footprint(o));
+  }
+  const pos=i=>pt(bounds.left+(i%w+.5)*step,bounds.top+((i/w|0)+.5)*step);
+  const open=new Uint8Array(w*h),dirs=[-1,1,-w,w];
+  for(let i=0;i<open.length;i++){
+    const p=pos(i);
+    if(roomAt(p)?.id!==r.id)continue;
+    const zone=box(p.x,p.y,38,38);
+    if(!blocks.some(b=>hit(zone,b)))open[i]=1;
+  }
+  const neighbours=i=>dirs.map(s=>s+i).filter(j=>open[j]&&Math.abs(j%w-i%w)<=1);
+  const seen=new Set();let largest=[];
+  for(let i=0;i<open.length;i++)if(open[i]&&!seen.has(i)){
+    const nodes=[i];seen.add(i);
+    for(const n of nodes)for(const j of neighbours(n))if(!seen.has(j)){nodes.push(j);seen.add(j)}
+    if(nodes.length>largest.length)largest=nodes;
+  }
+  if(largest.length<3)return null;
+  const cover=largest.filter(i=>neighbours(i).length<4);
+  const pick=a=>a[Math.floor(Math.random()*a.length)];
+  let index=pick(cover.length?cover:largest),route=[];
+  function choose(){
+    const start=index,origin=pos(start);
+    let far=cover.filter(i=>{const d=distance(origin,pos(i));return d>80&&d<325});
+    if(!far.length)far=largest.filter(i=>i!==start);
+    const target=pick(far),queue=[start],came=new Map([[start,null]]);
+    for(const i of queue){
+      if(i===target)break;
+      for(const j of neighbours(i))if(!came.has(j)){came.set(j,i);queue.push(j)}
+    }
+    const path=[];
+    for(let i=target;i!==start;i=came.get(i))path.push(i);
+    // Straighten stair-stepped routes only along checked, obstacle-free segments.
+    const clear=(a,b)=>{
+      const count=Math.ceil(distance(a,b)/5);
+      for(let j=1;j<count;j++){
+        const f=j/count,zone=box(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f,34,34);
+        if(blocks.some(b=>hit(zone,b)))return false;
+      }
+      return true;
+    };
+    path.reverse();route=[];
+    for(let k=0;k<path.length;){
+      let end=Math.min(k+18,path.length-1);
+      while(end>k&&!clear(pos(index),pos(path[end])))end--;
+      index=path[end];route.push(pos(index));k=end+1;
+    }
+  }
+  const p=pos(index),tail=Array.from({length:10},()=>({...p}));
+  let pause=.5,heading=0,steps=0,speed=0;
+  function stepRat(dt){
+    if(pause>0){pause-=dt;return}
+    if(!route.length)choose();
+    const q=route[0],d=distance(p,q),goal=Math.atan2(q.y-p.y,q.x-p.x);
+    heading+=Math.atan2(Math.sin(goal-heading),Math.cos(goal-heading))*Math.min(1,dt*17);
+    speed=Math.min(139,speed+dt*550,route.length>1?139:Math.sqrt(d*1050));
+    const move=Math.min(d,speed*dt);
+    p.x+=move*Math.cos(goal);p.y+=move*Math.sin(goal);steps+=move*.45;
+    if(d-move<.01){
+      route.shift();
+      if(!route.length){pause=1.6+Math.random()*5.2;speed=0}
+    }
+  }
+  const node=document.createElementNS(room.namespaceURI,'g');
+  node.setAttribute('data-rat',r.id);
+  const fur=makeRng(38);
+  const hairs=repeat(51,()=>{
+    const x=fur(-8,4),y=fur(-3,3);
+    return line(x,y,x-fur(.5,2),y+.3,fur()>.5?'#d4b68f65':'#311e1970',.38);
+  });
+  const head=path('M2 -3Q7 -6 14 0Q7 6 2 3Z','#79604c','#2e201b',.6)+
+    both(i=>dot(4.5,i*3.3,1.9,'#a47961','#392621',.55)+dot(8.7,i*1.9,.89,'#191211')+dot(9,i*1.8,.29,'#ffe9bd')+
+    line(11,i,13,5*i,'#dec8a89c',.35)+line(12,i,15,3*i,'#dec8a89c',.3))+dot(14,0,.8,'#38241c');
+  return (time,dt)=>{
+    if(!node.isConnected)$('fauna').append(node);
+    stepRat(dt);
+    let end=pt(p.x-9*Math.cos(heading),p.y-9*Math.sin(heading)),d='M'+end.x+' '+end.y;
+    for(let j=0;j<tail.length;j++){
+      const v=tail[j],a=Math.atan2(v.y-end.y,v.x-end.x);
+      v.x=end.x+1.6*Math.cos(a);v.y=end.y+1.6*Math.sin(a);
+      d+='L'+v.x+' '+v.y;end=v;
+    }
+    const stride=speed?Math.sin(steps)*2.1:0,sniff=speed?stride:Math.sin(time*4)*6;
+    node.setAttribute('transform','translate('+p.x+' '+p.y+')');
+    node.innerHTML=group(path(d,'none','#271b1aaa',2.2)+path(d,'none','#ab8067',1.25),'translate('+(-p.x)+' '+(-p.y)+')')+
+      at(0,0,heading*180/pi,ellipse(1,2,14,6,'#160d0ab0')+
+        both(i=>both(j=>ellipse(j*5+i*j*stride,i*4.5,2.1,.95,'#b58262','#432d23',.45)))+
+        ellipse(-2,0,10.6,5+.24*Math.sin(time*6),'#49372c','#231814',.75)+ellipse(-3,-.6,8.5,4,'#79624d')+
+        ellipse(-3,-1.7,6,2,'#ac8f695c')+hairs+at(0,0,sniff,head));
+  };
+}
+let beamCells,sceneLife=null,lifeFrame=0;
+const motionAllowed=()=>!state.still&&!reduced.matches;
+const signs={clean:'Nystädat',lived:'Bebott',busy:'Livligt',worn:'Försummat',deserted:'Övergivet'};
+const effects={embers:'Glöd och enstaka gnistor',dust:'Damm i solstrålar',steam:'Ånga från varm mat',swing:'Svag rörelse i ljuskronor',rat:'En råtta i rummet'};
+const mood=r=>({signs:'lived',embers:true,dust:true,steam:true,swing:true,rat:false,...r?.life});
+const cold=r=>state.period==='empty'||mood(r).signs==='deserted';
+function visibleFire(o,r){
+  return o.id==='fireplace'&&o.on&&o.wear!==2&&!cold(r);
+}
+function lifePanel(r){
+  const cfg=mood(r),objects=items().filter(o=>roomAt(o)?.id===r.id),hearth=objects.find(o=>visibleFire(o,r))||objects.find(o=>o.id==='fireplace');
+  const preview=hearth?'<div class="hearthView"><svg viewBox="-80 -45.5 160 91">'+artwork({...hearth,on:visibleFire(hearth,r)})+
+    '</svg><canvas id="hearthDetail" width="480" height="273" style="mix-blend-mode:screen"></canvas></div>':'';
+  return roomSection(r)+sect(preview+sel('life-signs',signs,cfg.signs,'Bruksspår')+
+    '<div class="life">'+Object.entries(effects).map(([k,t])=>check('life-'+k,cfg[k],t)).join('')+'</div>'+
+    '<p class="help" id="lifeStatus">'+(cold(r)?'I övergivna rum är brasan kall och maten ångar inte.':hearth&&!visibleFire(hearth,r)?'Tänd brasan under Möblera för att se glöden.':'Effekterna följer ljuset och föremålen i rummet.')+'</p>')+
+    sect('<div class="over">Hela huset</div>'+check('motion',motionAllowed(),'Rörelser och ljusfladder')+
+      (reduced.matches?'<p class="help">Rörelser är avstängda i enhetens inställningar.</p>':''));
+}
+function dressedPiece(o){
+  const r=roomAt(o);
+  if(!r)return piece(o);
+  const dark=cold(r),cfg=mood(r);
+  const source=dark&&['fireplace','lamp','chandelier'].includes(o.id)?{...o,on:false}:o;
+  let drawing=piece(source);
+  if(dark&&o.id==='table')drawing=drawing.replace(/<ellipse cx="0" cy="0" rx="1.6" ry="1.6" fill="#fffde4"/,'<ellipse cx="0" cy="0" rx="1.6" ry="1.6" fill="#40281c"');
+  if(cfg.signs==='clean'||!surfaces.has(o.id)||o.wear===2)return drawing;
+  const g=specFor(o),rng=makeRng(o.uid*701+98),n=cfg.signs==='busy'?3:1;
+  let marks='';
+  if(o.id!=='nightstand')marks+=repeat(n,i=>{
+    const x=(i%2?1:-1)*g.w*(g.round?.21:.32),y=g.h*(i===2?-.21:.12);
+    return at(x,y,rng(-40,50),path('M-6 2A6.2 6.2 0 1 1 3 5','none','#49231480',1.45)+
+      path('M-5 4Q0 8 4 5','none','#f8c07166',.8)+ellipse(8,3,1.3,1,'#48201077'));
+  });
+  const old=cfg.signs==='worn'||cfg.signs==='deserted';
+  marks+=repeat((old?20:7)*n,()=>{
+    const x=rng(-g.w*.35,g.w*.35),y=rng(-g.h*.32,g.h*.32);
+    return ellipse(x,y,rng(.45,1.6),rng(.45,1),old?'#39291788':'#eec676c9','#51311880',.48);
+  });
+  if(old)marks+=rect(-g.w*.32,-g.h*.19,g.w*.64,g.h*.38,'#d7c09611','none',0,12);
+  return drawing.replace(/<\/g>$/,group(marks,'','class="use-marks" pointer-events="none"')+'</g>');
+}
+function floorTraces(r,objects){
+  const cfg=mood(r),id='scuff-'+r.id;
+  if(cfg.signs==='clean')return '';
+  const count={lived:1,busy:3,worn:4,deserted:6}[cfg.signs];
+  const rand=makeRng(r.floor.seed+457);
+  let marks='';
+  for(const o of objects){
+    if(['counter','table','roundTable','barrel','stool','woodChair','fireplace'].includes(o.id)){
+      const b=footprint(o),soot=o.id==='fireplace';
+      marks+=at(o.x,o.y,degrees(o),repeat(10*count,()=>{
+        const x=rand(-b.w*.52,b.w*.52),y=b.h*.5+rand(-6,soot?38:24);
+        return ellipse(x,y,rand(.6,soot?3.5:2.4),rand(.5,1.5),soot?'#24181475':rand()>.42?'#35211561':'#ffce821f');
+      })+both(i=>ellipse(i*b.w*.39,b.h*.43,16,7,'#2d160e25')+line(i*b.w*.38,b.h*.43,i*b.w*.4,b.h*.43+17,'#e0ad642e',1.8)));
+    }
+  }
+  for(const o of plan().openings){
+    if(o.kind!=='door'||o.access==='hidden')continue;
+    const p=cm(o.position),e=edges().find(e=>onEdge(p,e));
+    if(!e||!e.rooms.includes(r.id)||e.rooms.length===2&&count===1)continue;
+    const q=angle(e),inside=roomAt(pt(p.x-Math.sin(q)*20,p.y+Math.cos(q)*20))?.id===r.id;
+    marks+=at(p.x,p.y,q*180/pi+(inside?0:180),repeat(Math.min(count+2,6),i=>{
+      const side=i%2?-1:1;
+      return at(9*side+rand(-3,3),23+i*23,rand(-12,10)-side*6,group(
+        ellipse(0,3,4.7,7,'#382716')+rect(-3.9,-8,7.8,4.5,'#382716','none',0,1.5)+
+        repeat(5,()=>dot(rand(-7,7),rand(-11,11),rand(.5,1.8),'#291a0e')),'','opacity="'+(.39-i*.047)+'"'));
+    }));
+  }
+  if(count>=4)for(const p of poly(r)){
+    marks+=repeat(21,()=>ellipse(p.x+rand(-40,40),p.y+rand(-40,40),rand(1,6),rand(.6,2.1),'#24130950'));
+  }
+  return '<defs><clipPath id="'+id+'">'+path(dPath(poly(r)),'white')+'</clipPath></defs>'+group(marks,'','clip-path="url(#'+id+')"');
+}
+function dustSeeds(){
+  const particles=[],rng=makeRng(4951);
+  // One sparse set of potential particles. Recheck the beam mask as each speck drifts.
+  for(let m=0;m<beamCells.length;m++)if(beamCells[m]&&rng()<unit*unit/650){
+    const x=(m%cols+.5)*unit,y=((m/cols|0)+.5)*unit,r=roomAt(pt(x,y));
+    if(r&&mood(r).dust&&(!game||r.id===rid))particles.push({x,y,phase:rng(0,36),rate:rng(.3,.9),radius:rng(.52,1.48),id:r.id});
+  }
+  return particles;
+}
+function dust(ctx,p,t){
+  const u=t*p.rate+p.phase,x=p.x+Math.sin(u*.75)*6+Math.sin(u*1.1)*2,y=p.y+Math.cos(u*.6)*10;
+  if(!beamCells[Math.floor(y/unit)*cols+Math.floor(x/unit)]||roomAt(pt(x,y))?.id!==p.id)return;
+  ctx.globalAlpha=.16+.72*Math.sin(u)**4;
+  ctx.beginPath();ctx.arc(x,y,p.radius,0,2*pi);ctx.fillStyle='#ffeab9';ctx.fill();
+}
+function waft(ctx,x,y,t){
+  // Overlapping plumes rise at slightly different speeds and disperse.
+  for(let j=0;j<3;j++){
+    const u=t*.41+j/3,age=u-Math.floor(u),h=age*34;
+    const dx=Math.sin(u*5)*3+age*7*Math.sin(t*.9+j),r=4+age*9;
+    const g=ctx.createRadialGradient(x+dx,y-h,0,x+dx,y-h,r);
+    g.addColorStop(0,'rgba(255,244,215,'+(.34*Math.sin(pi*age))+')');g.addColorStop(1,'#efe8d500');
+    ctx.fillStyle=g;ctx.fillRect(x+dx-r,y-h-r,2*r,2*r);
+  }
+}
+function refreshLife(){
+  cancelAnimationFrame(lifeFrame);
+  const f=floor(),all=items(),canvas=$('air'),scale=Math.min(2,1680/Math.max(f.w,f.h));
+  canvas.width=Math.ceil(f.w*scale);canvas.height=Math.ceil(f.h*scale);
+  $('airLayer').setAttribute('width',f.w);$('airLayer').setAttribute('height',f.h);$('airLayer').style.mixBlendMode='screen';
+  $('fauna').replaceChildren();$('scuffs').replaceChildren();
+  const ctx=canvas.getContext('2d');ctx.scale(scale,scale);
+  const fires=[],plumes=[],rats=[],swings=[],animals=new Map();
+  let traces='';
+  for(const r of rooms()){
+    if(game&&rid!==r.id)continue;
+    const cfg=mood(r),objects=all.filter(o=>roomAt(o)?.id===r.id);
+    traces+=floorTraces(r,objects);
+    const clip=new Path2D(dPath(poly(r)));
+    for(const o of objects){
+      if(visibleFire(o,r)&&cfg.embers)fires.push({o,r,clip});
+      if(cfg.swing&&o.id==='chandelier'&&o.wear!==2)swings.push({o,el:room.querySelector('#pieces [data-object="'+o.uid+'"]')});
+      if(cold(r)||!cfg.steam||!o.on||o.wear===2)continue;
+      if(o.id==='table'||o.id==='roundTable'){
+        const spots=o.id==='table'?placeSettings(specFor(o).w).map(({plate},i)=>[plate,i%2?26:-26]):[[-20,1],[20,0]];
+        const c=Math.cos(radians(o)),s=Math.sin(radians(o));
+        for(const [x,y] of spots)plumes.push({x:o.x+x*c-y*s,y:o.y+x*s+y*c,phase:o.uid+x*.2,clip});
+      }
+    }
+    if(cfg.rat){
+      // Reuse the route across zooms, lighting changes and mode switches.
+      const key=JSON.stringify([$('project').value,state.level,r.id,poly(r),objects.map(o=>[o.uid,footprint(o)])]);
+      const rat=sceneLife?.animals.get(key)||ratRoute(r);
+      if(rat){animals.set(key,rat);rats.push(rat)}
+      if(mode==='life'&&rid===r.id&&$('lifeStatus'))$('lifeStatus').textContent=rat?'Råttan håller sig i rummet och söker skydd längs kanterna.':'Det finns för lite fritt golv för råttan i det här rummet.';
+    }
+  }
+  $('scuffs').innerHTML=traces;
+  const particles=dustSeeds();
+  sceneLife={ctx,fires,plumes,rats,animals,swings,particles,f,prev:0,lightTime:0};
+  const detail=$('hearthDetail');
+  if(detail)detail.getContext('2d').clearRect(0,0,detail.width,detail.height);
+  if($('motion'))$('motion').disabled=reduced.matches;
+  if(mode==='play'&&rats.length)$('panel').firstElementChild.insertAdjacentHTML('beforeend','<p class="help">En liten råtta håller till här.</p>');
+  blend(performance.now());
+  const dynamic=fires.length||plumes.length||rats.length||swings.length||particles.length||glow.fields.some(l=>l.flicker);
+  if(dynamic)lifeTick(performance.now());
+}
+function lifeTick(ms){
+  const a=sceneLife;if(!a||draft)return;
+  const moving=motionAllowed(),time=moving?ms*.001:0;
+  if(moving)lifeFrame=requestAnimationFrame(lifeTick);
+  if(moving&&(document.hidden||drag||a.prev&&ms-a.prev<31))return;
+  const dt=moving&&a.prev?Math.min(.06,(ms-a.prev)*.001):0;
+  a.prev=ms;
+  const {ctx,f}=a;
+  ctx.clearRect(0,0,f.w,f.h);
+  if(moving&&ms-a.lightTime>95&&glow.fields.some(l=>l.flicker)){blend(ms);a.lightTime=ms}
+  const detail=$('hearthDetail');
+  let drawn=false;
+  for(const {o,r,clip} of a.fires){
+    ctx.save();ctx.clip(clip);ctx.translate(o.x,o.y);ctx.rotate(radians(o));heat(ctx,time,o.uid,moving);ctx.restore();
+    if(detail&&r.id===rid&&!drawn){
+      const dc=detail.getContext('2d');dc.clearRect(0,0,480,273);dc.save();dc.translate(240,136.5);dc.scale(3,3);
+      heat(dc,time,o.uid,moving);dc.restore();drawn=true;
+    }
+  }
+  for(const {o,el} of a.swings){
+    const v=moving?Math.sin(time*1.57+o.seed)*Math.sin(time*.23)*2.1:0;
+    el.setAttribute('transform','translate('+(o.x+v)+' '+o.y+') rotate('+(degrees(o)+v*.65)+')');
+  }
+  for(const rat of a.rats)rat(time,dt);
+  if(moving){
+    for(const p of a.plumes){ctx.save();ctx.clip(p.clip);waft(ctx,p.x,p.y,time+p.phase);ctx.restore()}
+    for(const p of a.particles)dust(ctx,p,time);
+    ctx.globalAlpha=1;
+  }
+}
+reduced.addEventListener('change',()=>{if(!draft){panel();refreshLife()}});
 let newDestination=null;
 function openNew(add=false){
   if(add&&Object.keys(state.floors).length>=6)return say('Du kan bygga upp till sex plan i labbet.',true);
@@ -2104,7 +2464,8 @@ $('newForm').onsubmit=e=>{
   if($('shape').value==='draw'){
     draft={w,h,n};sketch=[];zoom=1;display();sizeBoard(w,h);
     $('walls').innerHTML=$('pieces').innerHTML=$('overlay').innerHTML='';
-    for(const id of ['shine','shade'])$(id).parentElement.style.visibility='hidden';
+    for(const id of ['shine','shade','air'])$(id).parentElement.style.visibility='hidden';
+    $('fauna').replaceChildren();$('scuffs').replaceChildren();
     $('base').innerHTML='<defs><pattern id="paper" width="50" height="50" patternUnits="userSpaceOnUse">'+path('M0 50V0H50','none','#897d5c66',1.8)+'</pattern></defs>'+rect(0,0,w,h,'url(#paper)','#8a7959',2);
     $('panel').innerHTML=sect('<h2>Ytterkontur</h2><p>Klicka ut husets hörn. Klicka på första punkten igen eller välj Slut konturen.</p><p>Rutorna är 50 × 50 cm. Hörnen fäster var 10:e cm.</p>'+btn('complete','Slut konturen','primary')+btn('back','Ångra hörn')+btn('cancelDraft','Avbryt'));
     $('tools').innerHTML='<b>Ytterväggar · '+metres(w)+' × '+metres(h)+'</b>';$('foot').textContent='Rita på rutnätet · Esc avbryter';
@@ -2123,7 +2484,7 @@ function endDraft(keep){
     }catch(e){say(explain(e),true);return}
   }
   const n=draft.n;draft=null;sketch=[];
-  for(const id of ['shine','shade'])$(id).parentElement.style.visibility='';
+  for(const id of ['shine','shade','air'])$(id).parentElement.style.visibility='';
   if(keep)installFloor(f,n);else display();
 }
 function changeMode(next){
@@ -2198,7 +2559,7 @@ document.addEventListener('click',e=>{
 });
 $('newLevel').onclick=()=>openNew(true);
 $('project').onchange=loadHouse;
-$('period').onchange=e=>{state.period=e.target.value;save();illuminate()};
+$('period').onchange=e=>{state.period=e.target.value;save();display()};
 $('undo').onclick=()=>historyStep(undo,redo);$('redo').onclick=()=>historyStep(redo,undo);
 $('panel').oninput=e=>{
   if(e.target.type==='range')e.target.previousElementSibling.querySelector('output').textContent=e.target.value+e.target.dataset.suffix;
@@ -2206,13 +2567,15 @@ $('panel').oninput=e=>{
 $('panel').onchange=e=>{
   const t=e.target,k=t.id,v=t.type==='checkbox'?t.checked:t.value,n=Number(v),f=floor(),r=current(),o=chosen(),l=pin(),a=gateSelected();
   if(k==='targetLevel'){targetLevel=n;return}
-  if(k==='roomList'){rid=v;selected=null;panel();overlay();return}
+  if(k==='roomList'){rid=v;selected=null;panel();overlay();if(mode==='life')refreshLife();return}
   if(k==='itemList'){selected=v?n:null;panel();overlay();return}
   if(k==='grid'||k==='labels'){if(k==='grid')grid=v;else labels=v;overlay();return}
   if(!k||['w','h'].includes(k))return;
   const details=t.closest('details');
   commit(()=>{
-    if(k==='name')r.name=v.trim()||r.name;
+    if(k==='motion')state.still=!v;
+    else if(k.startsWith('life-'))r.life={...r.life,[k.slice(5)]:v};
+    else if(k==='name')r.name=v.trim()||r.name;
     else if(k==='description')r.description=v;
     else if(k==='mat')r.floor.kind=v;
     else if(k in conditions)r.floor[k]=n;
@@ -2312,6 +2675,7 @@ function clickBuild(p,e){
 }
 function startDrag(e,type,obj,p){
   room.setPointerCapture(e.pointerId);
+  if(['object','spin','length'].includes(type))$('airLayer').style.visibility='hidden';
   drag={id:e.pointerId,type,start:p,before:serial(),obj,base:{...obj},contents:carried(obj)};
 }
 room.onpointerdown=e=>{
@@ -2319,6 +2683,11 @@ room.onpointerdown=e=>{
   e.preventDefault();
   if(document.activeElement.matches('input,textarea'))document.activeElement.blur();
   const p=point(e),el=document.elementFromPoint(e.clientX,e.clientY)||e.target;
+  if(mode==='life'){
+    const r=roomAt(p);
+    if(r&&r.id!==rid){rid=r.id;panel();overlay();refreshLife()}
+    return;
+  }
   if(draft){
     const q=snapped(p,e);
     if(sketch.length>=3&&distance(q,sketch[0])<20)return endDraft(true);
@@ -2395,6 +2764,7 @@ room.onpointermove=e=>{
 function finish(e,cancel=false){
   if(!drag||drag.id!==e.pointerId)return;
   const d=drag;drag=null;
+  $('airLayer').style.removeProperty('visibility');
   if(cancel){state=JSON.parse(d.before);sketch=[];display();return}
   if(d.type==='line'){
     if(d.moved&&distance(d.start,point(e))>24)wallPoint(point(e),e);
