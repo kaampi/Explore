@@ -77,9 +77,14 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  assert.ok((await map()).routes.some(a=>a.access==='locked'&&a.id===inn.floors[0].map.routes[0].id));
  await click('#undo');await mode('play');
  const step=async text=>p.getByRole('button',{name:text}).first().click();
- await step('Kök');await step('Öppna · Skafferi');await step('Kök');await step('Skänksalen');
+ const fog=async(known,unknown)=>{
+   assert.equal(await p.locator('[data-fog=visited]').count(),known);
+   assert.equal(await p.locator('[data-fog=unknown]').count(),unknown);
+ };
+ await fog(0,4);await step('Kök');await fog(1,3);
+ await step('Öppna · Skafferi');await step('Kök');await step('Skänksalen');await fog(2,2);
  await step('Upp via trappan');assert.equal(await p.textContent('#panel h2'),'Övre hall');
- await step('Ned via trappan');await act('search');await step('Ned via stegen');
+ await step('Ned via trappan');await fog(2,2);await act('search');await step('Ned via stegen');
  assert.equal(await p.textContent('#panel h2'),'Rum sju');await act('stop');
  assert.deepEqual(await read(),inn);
  console.log('OK: inn, wall clearance, bent wall, lengths, play, stairs, hatch');
@@ -88,9 +93,9 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
    const c=document.querySelector('#shade'),ctx=c.getContext('2d');
    return ctx.getImageData(Math.floor(x*c.width/1000),Math.floor(y*c.height/750),1,1).data[0];
  },[x,y]);
- for(const [x,y] of [[250,0],[0,250],[750,750],[1000,500]]){
-   await tool('window');await tap(x,y);
- }
+ await tool('window');
+ for(const [x,y] of [[250,0],[0,250],[750,750],[1000,500]])await tap(x,y);
+ assert.equal((await map()).nodes[0].interior.openings.length,4);await act('done');
  await mode('lights');
  assert.equal(await p.inputValue('#sunFrom'),'nw');
  const beams=async(fromNW)=>{
@@ -155,12 +160,48 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  await mode('furnish');await act('stair');await tap(475,225);assert.equal((await read()).links.length,1,await hint());
  await drag(475,225,860,610);assert.ok(Math.abs((await read()).links[0].x-475)<2);
  await p.selectOption('#project','inn');assert.deepEqual(await read(),inn);
+ await mode('furnish');await tap(426,250);
+ const plates=()=>p.locator('#pieces [data-object="3"] .covers').count();
+ const n=await plates();assert.ok(n>=2&&n<=4);
+ await act('reshuffle');const next=await plates();assert.ok(next>=2&&next<=4&&n!==next);
+ await set('length',100);assert.equal(await plates(),2);await click('#undo');assert.equal(await plates(),next);
+ await p.reload();assert.equal(await plates(),next);
+ const anchor=await pos(425,252);
+ await p.mouse.move(...anchor);await p.mouse.wheel(0,-195);
+ await p.waitForFunction(()=>parseInt(document.querySelector('[data-act=fit]').textContent)>100);
+ assert.ok((await pos(425,252)).every((v,i)=>Math.abs(v-anchor[i])<3));
+ await p.mouse.wheel(0,240);
+ await p.waitForFunction(()=>parseInt(document.querySelector('[data-act=fit]').textContent)<100);
+ await act('fit');assert.equal(await p.innerText('[data-act=fit]'),'100 %');
+ await p.selectOption('#project','own');await act('new');await click('#create');
+ await tool('door');await tap(245,0);await tap(745,0);
+ assert.equal((await map()).nodes[0].interior.openings.length,2,await hint());
+ await p.keyboard.press('Escape');assert.equal(await p.getAttribute('[data-tool=select]','aria-pressed'),'true');
+ await mode('furnish');await click('[data-place=bench]');
+ await tap(252,304);await tap(252,304);assert.ok(await p.isVisible('#hint.error'));
+ await tap(671,304);assert.equal((await floor()).items.length,2,await hint());
+ await act('done');await tap(370,660);assert.equal((await floor()).items.length,2);
+ console.log('OK: repeated placement, fog memory, zoom at pointer, saved dining places');
  const m=await page(true);await m.tap('[data-act=plus]');await m.tap('[data-act=plus]');
  assert.ok(await m.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.querySelector('#stage').scrollHeight>document.querySelector('#stage').clientHeight));
  await m.tap('[data-act=fit]');await m.tap('[data-mode=furnish]');await m.tap('[data-object="3"]');assert.equal(await m.inputValue('#length'),'160');
  await m.tap('[data-mode=life]');assert.ok(await m.isDisabled('#motion'));
  assert.ok(await m.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ const client=await m.context().newCDPSession(m);
+ const touch=(type,...touchPoints)=>client.send('Input.dispatchTouchEvent',{type,touchPoints});
+ await m.tap('[data-mode=furnish]');await m.tap('[data-place=woodChair]');
+ await m.locator('#room').scrollIntoViewIfNeeded();
+ const box=await m.locator('#room').boundingBox();
+ const fingers=d=>[-1,1].map((s,id)=>({x:box.x+box.width/2+s*d,y:box.y+box.height/2,id:id+1}));
+ const count=await m.locator('#pieces [data-object]').count();
+ await touch('touchStart',...fingers(46));await touch('touchMove',...fingers(95));await touch('touchEnd');
+ assert.ok(parseInt(await m.innerText('[data-act=fit]'))>180);
+ assert.equal(await m.locator('#pieces [data-object]').count(),count);
  const live=await page(false);
+ await live.evaluate(()=>{
+   window.tones=0;const create=AudioContext.prototype.createOscillator;
+   AudioContext.prototype.createOscillator=function(){const o=create.call(this);o.onended=()=>window.tones++;return o};
+ });
  await live.emulateMedia({reducedMotion:'no-preference'});
  await live.click('[data-mode=life]');
  const heatHash=()=>live.evaluate(()=>{
@@ -191,8 +232,30 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  await live.click('[data-act=plus]');assert.equal(await rat.getAttribute('transform'),stopped);
  await live.click('[data-mode=play]');assert.match(await live.innerText('#panel'),/råtta/);
  assert.equal(await rat.getAttribute('transform'),stopped);
+ await live.click('[data-act=fit]');await live.click('[data-mode=life]');
+ await live.uncheck('#life-rat');await live.check('#motion');await live.check('#life-rat');await live.click('[data-mode=play]');
+ const scare=async()=>{
+   const center=await rat.evaluate(n=>{
+     const b=n.getScreenCTM();
+     if(!document.elementFromPoint(b.e,b.f)?.closest('[data-rat]'))throw Error('Rat outside view at '+b.e+', '+b.f);
+     return [b.e,b.f];
+   });
+   await live.mouse.click(...center);
+   await live.waitForSelector('[data-rat][data-phase=hidden]',{state:'attached'});
+ };
+ await scare();await live.waitForFunction(()=>window.tones>0);
+ const tones=await live.evaluate(()=>window.tones);
+ await live.uncheck('#ratSound');
+ await live.waitForSelector('[data-rat][data-phase=wander]',{timeout:10000});
+ await scare();await live.waitForTimeout(300);assert.equal(await live.evaluate(()=>window.tones),tones);
  await live.reload();await live.click('[data-mode=life]');assert.ok(await live.isChecked('#life-rat'));
+ assert.equal(await live.isChecked('#ratSound'),false);
+ await live.uncheck('#motion');
+ const stillPos=await rat.evaluate(n=>[n.getScreenCTM().e,n.getScreenCTM().f]);
+ await live.mouse.click(...stillPos);assert.equal(await rat.getAttribute('data-phase'),'hidden');
  await live.uncheck('#life-rat');assert.equal(await rat.count(),0);
+ await live.click('[data-level="0"]');await live.waitForTimeout(3350);assert.equal(await rat.count(),0);
+ console.log('OK: pinch, rat escape, emergence, sound, mute, no delayed return across floors');
  assert.deepEqual(errors,[]);console.log('OK: custom L, shelf, linked landings, projects, mobile, offline, embers, reduced motion, traces, rat');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
