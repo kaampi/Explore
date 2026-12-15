@@ -46,6 +46,33 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  assert.deepEqual(await read(),inn);
  console.log('OK: inn, wall clearance, bent wall, lengths, play, stairs, hatch');
  await p.selectOption('#project','own');
+ const redAt=(x,y)=>p.evaluate(([x,y])=>{
+   const c=document.querySelector('#shade'),ctx=c.getContext('2d');
+   return ctx.getImageData(Math.floor(x*c.width/1000),Math.floor(y*c.height/750),1,1).data[0];
+ },[x,y]);
+ for(const [x,y] of [[250,0],[0,250],[750,750],[1000,500]]){
+   await tool('window');await tap(x,y);
+ }
+ await mode('lights');
+ assert.equal(await p.inputValue('#sunFrom'),'nw');
+ const beams=async(fromNW)=>{
+   for(const k of [115,170]){
+     // Two different window walls. Sample the same pane offset at two depths.
+     for(const [x,y] of [[k+275,k],[k,k+275]]){
+       const lit=await redAt(x,y),back=await redAt(1000-x,750-y);
+       assert.ok((fromNW?lit-back:back-lit)>35,JSON.stringify({x,y,lit,back,fromNW}));
+     }
+   }
+ };
+ await beams(true);
+ assert.ok(await redAt(390,140)<await redAt(415,140)-35,'The central mullion must shade the floor');
+ await p.selectOption('#sunFrom','se');await beams(false);
+ await p.reload();assert.equal((await read()).sunFrom,'se');await beams(false);
+ await p.selectOption('#period','night');
+ assert.equal(await redAt(585,610),await redAt(585,470));
+ await act('new');await click('#create');
+ await mode('lights');await p.selectOption('#sunFrom','nw');await mode('build');await p.selectOption('#period','day');
+ console.log('OK: parallel beams, shaded walls, mullion, saved orientation, night');
  await tool('wall');await drag(500,0,500,750);
  assert.equal((await rooms()).length,2,await hint());
  await set('name','Verkstad');await p.selectOption('#mat','stone');
@@ -74,6 +101,12 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  for(const [x,y] of [[0,0],[1000,0],[1000,400],[650,400],[650,750],[0,750]])await tap(x,y);
  await act('complete');
  assert.equal((await map()).nodes[0].interior.outline.length,6);
+ await tool('window');await tap(795,400);
+ await mode('lights');await p.selectOption('#period','day');await p.selectOption('#sunFrom','sw');
+ assert.ok(await redAt(905,305)<220,'The opposite wing should cast a shadow');
+ await p.selectOption('#sunFrom','s');
+ assert.ok(await redAt(820,250)>245,'Unobstructed sun should reach the same room');
+ await mode('build');
  await tool('wall');await drag(320,0,320,750);assert.equal((await rooms()).length,2,await hint());
  await mode('furnish');await click('[data-place=bookcase]');await tap(152,140);await act('fill');
  assert.equal((await floor()).items[0].length,303);
