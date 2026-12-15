@@ -40,7 +40,14 @@ aside section{display:grid;gap:9px}.stretch{width:100%}label{display:block;font-
 .sub,summary,.help{font-size:12px;color:#675e4b}.help{line-height:1.55}.sub{font-variant-numeric:tabular-nums}
 summary{cursor:pointer;font-weight:600}details[open] summary{margin-bottom:10px}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-#catalog{display:grid;grid-template-columns:repeat(auto-fit,minmax(75px,1fr));gap:5px}
+#catalog{display:grid;gap:14px}
+.shelf{display:grid;grid-template-columns:repeat(auto-fit,minmax(82px,1fr));gap:5px;margin-top:6px}
+.sample{width:100%;height:92px;background:#eee7d4;border:1px solid var(--rule);border-radius:6px;padding:7px}
+.sample svg{width:100%;height:100%;display:block}
+#tint{display:block;width:70px;height:39px;padding:4px}
+#panel section,#panel label{min-width:0}
+#panel section{grid-template-columns:minmax(0,1fr)}
+#itemList{display:block;margin-top:3px}
 #catalog button{padding:5px 3px;font-size:11px}#catalog svg{display:block;height:48px;width:100%;margin-bottom:3px}
 [hidden]{display:none!important}.metric{font:16px Georgia,serif;color:#8f4b2b}.price{color:var(--rust)}
 dialog{background:var(--paper);border:1px solid #b1a589;border-radius:12px;padding:22px;width:390px;color:inherit}
@@ -1100,11 +1107,12 @@ function patina(body,o){
 // Reusable artwork, independent of the lab's DOM or current selection.
 function specFor(o){
   const a=assets.get(o.id),size=a.sizes?.[o.size];
+  if(o.id==='rug')return {...a,w:o.length??a.w,h:o.breadth??a.h};
   if(a.minLength&&o.length!==undefined)return {...a,w:o.length};
   return size?{...a,...size}:a;
 }
 function artwork(item){
-  const a=specFor(item), colors=finishes[a.material][item.finish];
+  const a=specFor(item), colors=item.id==='rug'&&item.tint?dyed(item.tint):finishes[a.material][item.finish];
   const [base,hi,lo]=item.wear===2?['#554338','#776452','#342b28']:colors.slice(1);
   const g={...item,w:a.w,h:a.h,base,hi,lo,rand:makeRng(item.seed*14033+217),on:item.on&&item.wear!==2};
   let body=patina(a.draw(g),item);
@@ -1234,30 +1242,32 @@ function hatchArt(o,level,covered,opened){
 }
 // Grow along a local axis, leaving the opposite end at its exact world position.
 // Each longer footprint contains the previous one, so we can search up to a wall or obstacle.
-function lengthPose(o,length,side){
-  const shift=side*(length-specFor(o).w)/2,angle=radians(o);
-  return {...o,length,x:o.x+Math.cos(angle)*shift,y:o.y+Math.sin(angle)*shift};
+function lengthPose(o,length,side,wide){
+  const shift=side*(length-specFor(o)[wide?'h':'w'])/2,angle=radians(o)+(wide?pi/2:0);
+  return {...o,[wide?'breadth':'length']:length,x:o.x+Math.cos(angle)*shift,y:o.y+Math.sin(angle)*shift};
 }
-function stretch(o,desired,side){
+function stretch(o,desired,side,wide=false){
   const a=specFor(o);
-  let lo=a.w,hi=Math.min(720,Math.max(a.minLength,Math.round(desired)));
+  const current=wide?a.h:a.w;
+  let lo=current,hi=Math.min(720,Math.max(wide?a.minBreadth:a.minLength,Math.round(desired)));
   if(hi===lo)return o;
-  if(hi<lo)return lengthPose(o,hi,side);
+  if(hi<lo)return lengthPose(o,hi,side,wide);
   while(lo<hi){
     const mid=Math.ceil((lo+hi)/2);
-    if(conflict(lengthPose(o,mid,side),state.items))hi=mid-1;
+    if(conflict(lengthPose(o,mid,side,wide)))hi=mid-1;
     else lo=mid;
   }
-  return lo===a.w?o:lengthPose(o,lo,side);
+  return lo===current?o:lengthPose(o,lo,side,wide);
 }
-function setLength(o,value,fill=false){
+function setLength(o,value,fill=false,wide=false){
   const a=specFor(o);
-  if(!a.minLength)return;
-  if(!Number.isInteger(value)||value<a.minLength||value>720)return 'Ange en längd mellan '+a.minLength+' och 720 cm.';
-  const symmetric=stretch(o,value,0);
-  const extended=stretch(stretch(symmetric,value,1),value,-1);
-  const w=specFor(extended).w;
-  if(!fill&&w!==value)return 'Det finns plats för högst '+w+' cm här. Flytta möbeln eller välj en kortare längd.';
+  const min=wide?a.minBreadth:a.minLength;
+  if(!min)return;
+  if(!Number.isInteger(value)||value<min||value>720)return 'Ange ett mått mellan '+min+' och 720 cm.';
+  const symmetric=stretch(o,value,0,wide);
+  const extended=stretch(stretch(symmetric,value,1,wide),value,-1,wide);
+  const w=specFor(extended)[wide?'h':'w'];
+  if(!fill&&w!==value)return 'Det finns plats för högst '+w+' cm här. Flytta föremålet eller välj ett mindre mått.';
   Object.assign(o,extended);
   if(fill)return 'Fritt utrymme längs möbeln är '+w+' cm.';
 }
@@ -1265,11 +1275,11 @@ function dimensions(o){
   const {w,h}=footprint(o);
   return (w+' × '+h+' cm').replaceAll('.',',');
 }
-function lengthHandles(o,b){
+function lengthHandles(o,b,wide=false){
   return both(side=>{
-    const d=side*b.w/2;
-    return at(o.x+d*b.c,o.y+d*b.s,degrees(o),
-      '<g data-end="'+side+'">'+rect(-15,-16,30,32,'transparent')+
+    const d=side*(wide?b.h:b.w)/2;
+    return at(o.x+d*(wide?-b.s:b.c),o.y+d*(wide?b.c:b.s),degrees(o)+(wide?90:0),
+      '<g data-end="'+side+'" data-axis="'+(wide?'breadth':'length')+'">'+rect(-15,-16,30,32,'transparent')+
       rect(-10,-10,20,20,'#fff8df','#294936',1.8,5)+
       path('M-6 0H6M-3 -3L-6 0L-3 3M3 -3L6 0L3 3','none','#294936',1.65)+'</g>');
   });
@@ -1284,6 +1294,111 @@ function touchEndHandle(e){
   }
 }
 
+// Furniture silhouettes and details are drawn at their actual centimetre dimensions.
+Object.assign(heights,{roundTable:75,nightstand:60,woodChair:46,stool:75,keg:88,wine:30,stein:17,tray:21,crate:36});
+finishes.glass=[['Flaskgrön','#395948','#99b296','#172c22'],['Bärnsten','#8a522b','#e2a35a','#412213'],['Blågrå','#456374','#b3c9c9','#273641']];
+finishes.weave=[...finishes.textile,['Ockra','#a57838','#d3ac69','#634226'],['Linne','#cbb58d','#f6e5c1','#846b49'],['Ljung','#72495e','#b58084','#492839']];
+function dyed(hex){
+  const n=parseInt(hex.slice(1),16);
+  const shade=(k,v)=>'#'+[16,8,0].map(i=>Math.round(((n>>i)&255)*k+v).toString(16).padStart(2,'0')).join('');
+  return ['Egen färg',hex,shade(.69,73),shade(.55,0)];
+}
+const weaves={star:'Medaljong',runner:'Randig trasmatta',diamond:'Rutmönster',plain:'Enfärgad ull'};
+Object.assign(assets.get('rug'),{material:'weave',minLength:50,minBreadth:40,action:'Vävd bård',draw(g){
+  const {base,lo,hi}=g,pattern=g.pattern||'star',x=g.w/2-7,y=g.h/2-2;
+  const border=Math.min(11,Math.floor(Math.min(x,y)/3)),a=x-border-1,b=y-border-1;
+  let s=both(i=>repeat(Math.floor(2*y/3),j=>{
+    const v=j*3-y+1;return line(i*(x-1),v,i*(x+g.rand(3,6)),v+g.rand(-1,1),j%3?cream:hi,1.8);
+  }))+rect(-x,-y,x*2,y*2,base,lo,1.8,1);
+  if(pattern==='star'){
+    const count=Math.max(1,Math.round(a/(b*1.35))),span=a*2/count;
+    s+=rect(-a,-b,a*2,b*2,lo,hi,1.2)+repeat(count,j=>{
+      const u=span*.45,v=b*.87;
+      return at((j+.5)*span-a,0,0,gem(0,0,u,v,base,cream,1.6)+gem(0,0,u*.68,v*.68,lo,hi,1.8)+
+        gem(0,0,u*.35,v*.43,base,cream,1.3)+gem(0,0,u*.15,v*.17,cream)+
+        both(i=>both(k=>gem(i*u*.86,k*v*.74,Math.min(u*.14,9),Math.min(v*.18,9),hi,cream,1))));
+    });
+  }else if(pattern==='runner'){
+    const n=Math.max(1,Math.round(2*a/34)),gap=2*a/n;
+    s+=repeat(n,j=>at((j+.5)*gap-a,0,0,rect(-gap*.22,-b,gap*.44,b*2,lo)+
+      both(i=>line(i*gap*.31,-b,i*gap*.31,b,cream,1.9)+line(i*gap*.41,-b,i*gap*.41,b,hi,2.4))));
+  }else if(pattern==='diamond'){
+    const nx=Math.max(1,Math.round(a/13)),ny=Math.max(1,Math.round(b/13)),u=a/nx,v=b/ny;
+    s+=repeat(nx,i=>repeat(ny,j=>at((i*2+1)*u-a,(j*2+1)*v-b,0,gem(0,0,u,v,(i+j)%2?hi:lo,cream,1)+gem(0,0,u*.38,v*.38,base))));
+  }
+  if(g.on){
+    s+=rect(-x+2,-y+2,x*2-4,y*2-4,'none',cream,1.2)+rect(-a,-b,2*a,2*b,'none',hi,1.3);
+    const nx=Math.max(1,Math.round(x/7)),ny=Math.max(1,Math.round(b/7)),d=border*.29;
+    s+=both(i=>repeat(nx,j=>gem((2*j+1)*x/nx-x,i*(y-border/2-1),d,d,cream))+
+      repeat(ny,j=>gem(i*(x-border/2-1),(2*j+1)*b/ny-b,d,d,cream)));
+  }
+  return s+repeat(Math.floor(y),i=>line(-x,-y+i*2+1,x,-y+i*2+1,i%3?'#ffe9c91c':'#29141324',.86));
+}});
+register({id:'roundTable',name:'Runt bord',type:'table',w:96,h:96,round:true,action:'Servering',draw(g){
+  let s=dot(0,0,47,g.lo,ink,1.8)+dot(0,0,44,g.base,g.hi,1.3);
+  for(let y=-36;y<=36;y+=12){
+    const x=Math.sqrt(43*43-y*y);
+    s+=line(-x,y,x,y,g.lo,1.3)+line(-x,y+.9,x,y+.9,g.hi,.7);
+    s+=repeat(5,()=>{const v=g.rand(-x*.78,x*.7);return line(v,y-4,v+g.rand(1,7),y-4,g.lo,.42)});
+  }
+  s+=repeat(8,i=>at(0,0,45*i,rivet(0,-40,1.5)));
+  return s+(g.on?dish(-20,1,-17)+dish(20,0,7)+cup(-14,-18)+cup(15,18):'');
+}});
+register({id:'nightstand',name:'Nattduksbord',type:'storage',w:49,h:43,action:'Mässingsbeslag',draw(g){
+  return rect(-23,-20,46,40,g.lo,ink,1.6,2)+plank(g,-23,-20,46,36,3)+
+    rect(-19,-16,38,28,'none',g.hi,1.3,1)+line(-20,17,20,17,ink,1.8)+
+    (g.on?both(i=>both(j=>at(i*19,j*14-2,0,rivet(0,0,1.6))))+rect(-6,16,12,4,brass,ink,.9,1)+rivet(0,19,2):'');
+}});
+register({id:'woodChair',name:'Trästol',type:'chair',w:46,h:49,action:'Flätad sits',defaultOn:false,draw(g){
+  return plank(g,-21,-19,42,42,4)+(g.on?rect(-17,-13,34,32,'#b89561',g.lo,1.3,2)+
+    repeat(8,i=>line(-14+i*4,-12,-14+i*4,17,'#e5c488',1.8)+line(-16,-11+i*4,16,-11+i*4,'#785431aa',1.3)):'')+
+    path('M-21 -23Q0 -18 21 -23L21 -16Q0 -11 -21 -16Z',g.lo,ink,1.6)+path('M-21 -22Q0 -17 21 -22','none',g.hi,1.8)+
+    both(i=>rect(i*18-4,-23,8,10,g.base,ink,1,1)+rivet(i*18,-19,1.4)+dot(i*17,19,1.3,g.lo));
+}});
+register({id:'stool',name:'Barpall',type:'chair',w:38,h:38,round:true,action:'Lädersits',defaultOn:false,draw(g){
+  return dot(0,0,18,g.lo,ink,1.6)+dot(0,0,16,g.base,g.hi,1.1)+(g.on?
+    dot(0,0,15,'#703b2a',ink,1)+dot(0,0,12,'none','#a77247',.8)+dot(0,0,2,'#432519'):
+    both(i=>line(-14,5*i,14,5*i,g.lo,1.2)+line(-14,5*i+.8,14,5*i+.8,g.hi,.7)))+
+    repeat(4,i=>at(0,0,45+90*i,rivet(0,13,1.4)));
+}});
+register({id:'keg',name:'Ölfat på bock',type:'storage',w:78,h:110,action:'Tappkran',draw(g){
+  let s=both(i=>plank(g,-38,i*28-7,76,14,1)+both(j=>rect(j*34-3,i*28-8,6,16,g.lo,ink,1,1)+rivet(j*34,i*28,1.8)));
+  s+=path('M-26 -51Q-39 -8 -26 36Q0 42 26 36Q39 -8 26 -51Q0 -55 -26 -51Z',g.lo,ink,2.3);
+  const colors=[g.lo,'#55321f55',g.base,g.hi,g.base,g.base,'#54341f88',g.lo];
+  s+=repeat(8,i=>{
+    const x=-26+i*6.5,u=x+6.5;
+    return path('M'+x+' -51 Q'+x*1.5+' -7 '+x+' 36 L'+u+' 36 Q'+u*1.5+' -7 '+u+' -51Z',colors[i],ink,.85)+
+      path('M'+(x+2)+' -50 Q'+((x+2)*1.5)+' -7 '+(x+2)+' 35','none','#ffda912f',1.5);
+  });
+  for(const y of [-47,-27,11,30]){
+    const x=y===-47||y===30?27:32;
+    s+=path('M-'+x+' '+y+'q'+x+' 5 '+2*x+' 0v6q-'+x+' 5 -'+2*x+' 0Z',iron,ink,1.1)+
+      path('M-'+x+' '+(y+1)+'q'+x+' 5 '+2*x+' 0','none','#d2c1a8',.85)+both(j=>rivet(j*x*.72,y+4,1.3));
+  }
+  s+=dot(1,-8,5,g.lo,ink,1.1)+dot(1,-8,3.8,'#c7a474');
+  return s+(g.on?rect(-3,36,6,16,brass,ink,1.5,2)+dot(0,50,4,iron,ink,1)+rect(-9,41,18,4,brass,ink,1.3,2)+rivet(0,43,3):'');
+}});
+function flask(x,y,palette,cork=true){
+  const [,base,hi,lo]=palette;
+  return at(x,y,0,dot(.6,1,5.4,'#24130fa8')+dot(0,0,5,base,lo,1)+path('M-4 0Q-4 -4 1 -4','none',hi,1.5)+
+    dot(0,0,2.5,lo,hi,.55)+dot(0,0,1.7,cork?'#c0975a':'#171a16')+dot(-1.5,-1.7,.7,cream));
+}
+register({id:'wine',name:'Vinflaska',type:'decoration',material:'glass',layer:2,w:12,h:12,round:true,action:'Kork',draw:g=>flask(0,0,finishes.glass[g.finish],g.on)});
+function mug(x,y,foam){
+  return at(x,y,0,ellipse(6,0,3.5,4,'none',brass,1.9)+dot(0,0,7,'#6a4328',ink,1)+dot(0,0,5.9,'#a9651c','#cdb27c',1)+
+    (foam?dot(-.5,-.4,4.7,'#efdaaa')+repeat(5,i=>at(0,0,i*72,dot(3,2,1.8,'#fff1c9'))):''));
+}
+register({id:'stein',name:'Ölsejdel',type:'decoration',layer:2,w:19,h:16,action:'Skum',draw:g=>mug(-1,0,g.on)+dot(-7,1,1,g.base)});
+register({id:'tray',name:'Serveringsbricka',type:'decoration',layer:2,w:48,h:35,action:'Vin och öl',draw(g){
+  return plank(g,-23,-16,46,32,3)+rect(-21,-14,42,28,'none',g.hi,1.3,3)+(g.on?
+    flask(-12,-5,finishes.glass[0])+flask(-9,7,finishes.glass[1])+mug(5,-3,true)+cup(11,8):'');
+}});
+register({id:'crate',name:'Flaskback',type:'storage',w:50,h:36,action:'Fylld back',draw(g){
+  return rect(-24,-17,48,34,g.lo,ink,1.6,1)+rect(-21,-14,42,28,'#33261e',g.hi,1)+
+    line(-21,0,21,0,g.base,2)+both(i=>line(i*7,-14,i*7,14,g.base,2))+
+    (g.on?repeat(6,i=>flask((i%3-1)*14,i<3?-7:7,finishes.glass[i%3===0?1:0])):'')+
+    both(i=>both(j=>rivet(22*i,15*j,1.2)));
+}});
 const $=id=>document.getElementById(id),room=$('room'),uid=()=>crypto.randomUUID();
 const pt=(x,y)=>({x,y}), toPlan=(p,f=floor())=>pt(10+p.x*80/f.w,10+p.y*80/f.h),
   cm=(p,f=floor())=>pt((p.x-10)*f.w/80,(p.y-10)*f.h/80);
@@ -1359,15 +1474,22 @@ function inn(){
     [[760,423],[980,200,'closed'],[444,560],[320,710,'locked'],[507,900,'closed']],
     [[0,230],[160,900],[1200,337],[990,560],[560,0]],
     [['fireplace',375,54],['counter',223,224,1],['table',426,252],['bench',426,170,0,160,3],['bench',426,335,0,160,-5],
-     ['barrel',58,62],['barrel',133,62],['bookcase',95,154],['lamp',527,102],['lamp',280,448],['papers',223,301],
+     ['keg',54,69],['keg',138,69],['bookcase',95,154],['lamp',527,102],['lamp',280,448],['papers',223,301],
      ['fireplace',845,260],['table',1015,369,1,132],['barrel',1140,491],['lamp',1038,390],
      ['barrel',818,62],['barrel',893,62],['barrel',818,139],['chest',1120,66],['lamp',1091,131],
      ['bed',78,702],['table',213,631,0,104],['papers',220,640],['lamp',175,615],['rug',174,781],
-     ['bench',371,817,1,110],['lamp',370,632],['rug',502,738,1]],[[425,253],[937,380,58],[520,730,45]]);
+     ['bench',371,817,1,110],['lamp',370,632],['rug',502,738,1],
+     ['stool',302,116],['stool',302,215],['stool',302,314],['wine',201,162],['wine',219,162],['stein',245,179],
+     ['roundTable',500,440],['tray',500,440],['woodChair',579,441,1],['crate',1125,139]],[[425,253],[937,380,58],[520,730,45]]);
+  Object.assign(g.items.find(o=>o.id==='rug'&&o.x===502),{pattern:'runner',finish:2});
+  g.items.find(o=>o.id==='roundTable').on=false;
+  g.items.find(o=>o.id==='counter').on=false;
+  Object.assign(plan(g).openings.find(o=>o.kind==='door'&&cm(o.position,g).y>899),{widthMeters:1.6,doorType:'iron'});
   arrange(u,[[510,0,510,560],[0,280,510,280]],
     [[100,100,'Gästrum 1','smooth','Från fönstret syns bytorget.'],[100,410,'Gästrum 2','smooth','En reskista står vid sängens fot.'],[630,400,'Övre hall','rough','Här knarrar varje planka.']],
     [[510,154,'closed'],[510,418]],[[230,0],[270,560],[760,432]],
-    [['bed',80,136],['bed',80,421],['chest',370,67],['chest',378,333],['rug',261,143],['rug',256,427],['lamp',163,72],['lamp',160,363],['lamp',659,479]],[[210,410,40]]);
+    [['bed',80,136],['bed',80,421],['chest',370,67],['chest',378,333],['rug',261,143],['rug',256,427],['lamp',163,72],['lamp',160,363],['lamp',659,479],
+     ['nightstand',163,72],['nightstand',160,363]],[[210,410,40]]);
   arrange(c,[[300,0,300,900]],
     [[100,180,'Rum sju','stone','På sängen ligger den försvunna gästboken.',33],[520,230,'Vinförrådet','stone','Någon har rullat undan två tunnor här.',32]],
     [],[],[['bed',80,154],['bookcase',231,120,1],['lamp',173,198],['papers',83,117],['chest',179,785],['barrel',365,81],['barrel',445,81],['barrel',525,81],['barrel',365,161],['barrel',445,161],['chest',415,445],['lamp',468,482],['lamp',551,703]],[[557,259,49]]);
@@ -1383,6 +1505,30 @@ const isPassage=o=>!!routes[o.id],levelOf=f=>Number(Object.keys(state.floors).fi
 function footprint(o){
   const d=routes[o.id]||specFor(o);
   return box(o.x,o.y,d.w,d.h,radians(o),!!d.round);
+}
+const surfaces=new Set(['table','roundTable','counter','nightstand']);
+function restingOn(o,all){
+  if(assets.get(o.id)?.layer!==2)return;
+  return all.find(a=>{
+    if(!surfaces.has(a.id))return false;
+    const b=footprint(a),x=o.x-b.x,y=o.y-b.y;
+    return b.round?Math.hypot(x,y)<b.w/2:Math.abs(x*b.c+y*b.s)<b.w/2&&Math.abs(y*b.c-x*b.s)<b.h/2;
+  });
+}
+function carried(o){
+  if(!surfaces.has(o.id))return [];
+  return floor().items.filter(a=>restingOn(a,floor().items)===o).map(a=>({a,x:a.x-o.x,y:a.y-o.y,angle:degrees(a)}));
+}
+function moveContents(o,from,contents){
+  const delta=degrees(o)-from,c=Math.cos(delta*pi/180),s=Math.sin(delta*pi/180);
+  for(const {a,x,y,angle} of contents){
+    a.x=o.x+x*c-y*s;a.y=o.y+x*s+y*c;
+    const next=orient(a,angle+delta);delete a.tilt;Object.assign(a,next);
+  }
+}
+function movePiece(o,fn){
+  const bundle=carried(o),start=degrees(o);
+  fn();moveContents(o,start,bundle);
 }
 function clearance(o,f){
   const b=footprint(o);
@@ -1494,7 +1640,7 @@ function fixtures(items){
     const hearth=o.id==='fireplace',ch=o.id==='chandelier',angle=radians(o);
     const pos=hearth?37:0,x=o.x-Math.sin(angle)*pos,y=o.y+Math.cos(angle)*pos;
     let height=hearth?Math.min(70,heightOf(o)):heightOf(o)+(table?16:0);
-    if(o.id==='lamp')height+=topZ[Math.floor(y/unit)*cols+Math.floor(x/unit)]>height?topZ[Math.floor(y/unit)*cols+Math.floor(x/unit)]:0;
+    if(o.id==='lamp')height+=heightOf(restingOn(o,items)||{})||0;
     const src=light(x,y,hearth?'#ff8633':table?'#ffb759':'#ffc377',
       f.fixtures*(hearth?1.72:ch?1.34:table?1.06:1.07),hearth?235:table?98:a.lit,height,91,hearth?36:14);
     src.uid=o.uid;lights.push(src);
@@ -1562,7 +1708,8 @@ function illuminate(){
   }
   const ambient=c.getImageData(0,0,cols,rows).data;
   for(const o of all)if(!isPassage(o)&&o.id!=='chandelier'){
-    const z=heightOf(o);stamp(o,z,['table','bench','chair'].includes(o.id)?Math.max(0,z-8):0);
+    const support=restingOn(o,all),z=heightOf(o)+(support?heightOf(support):0);
+    stamp(o,z,['table','roundTable','bench','chair','woodChair','stool'].includes(o.id)?Math.max(0,z-8):0);
   }
   c.clearRect(0,0,f.w,f.h);c.lineWidth=12;c.lineCap='square';
   const lines=edges();
@@ -1571,7 +1718,8 @@ function illuminate(){
   for(const o of plan().openings){
     const p=cm(o.position),e=lines.find(e=>onEdge(p,e)),q=angle(e);
     if(o.kind==='door'&&o.access==='open'&&e.rooms.length===2){
-      c.save();c.translate(p.x,p.y);c.rotate(q);c.clearRect(-44,-16,88,32);c.restore();
+      const gap=o.widthMeters*50-2;
+      c.save();c.translate(p.x,p.y);c.rotate(q);c.clearRect(-gap,-16,2*gap,32);c.restore();
     }
     if(o.kind==='window'){
       let nx=-Math.sin(q),ny=Math.cos(q);
@@ -1645,17 +1793,36 @@ function wallArt(e){
     plank(g,0,-w/2,n,w,w===22?2:1)+line(0,-w/2+1,n,-w/2+1,'#e1b47899',1.8)+
     repeat(Math.floor(n/115),i=>ironBand((i+.5)*n/Math.floor(n/115)-4,-w/2-1,8,w+2)));
 }
+const doorTypes={plank:'Bräddörr',panel:'Spegeldörr',iron:'Järnbeslagen dörr'};
+const doorLeaves={auto:'Automatiskt',single:'Enkeldörr',double:'Dubbeldörr'};
+const isDouble=o=>o.leaves==='double'||((o.leaves||'auto')==='auto'&&Math.round(o.widthMeters*100)>=140);
+function doorArt(o,side=1){
+  const w=o.widthMeters*50,count=isDouble(o)?2:1,open=o.access==='open';
+  const type=o.doorType||'plank',g=timbers(6);
+  if(type==='iron')Object.assign(g,{base:'#694331',hi:'#896245',lo:'#34251c'});
+  if(type==='panel')Object.assign(g,{base:'#77462f',hi:'#af7448',lo:'#482719'});
+  const leaf=(i)=>{
+    const span=2*w/count-4;
+    // Show an open leaf as a short plan symbol inside the reserved threshold.
+    const len=open?Math.min(span,38):span;
+    let s=plank(g,0,-9,len,18,type==='panel'?1:3);
+    if(type==='panel')s+=both(j=>rect(len*(j<0?.06:.53),-6,len*.41,12,g.lo,g.hi,1.3,1)+rect(len*(j<0?.1:.57),-4,len*.33,8,g.base,ink,.8,1));
+    if(type==='iron')s+=ironBand(2,-10,5,20)+ironBand(len-9,-10,5,20)+path('M4 -4L'+(len*.68)+' 0L4 4Z',iron,ink,1);
+    s+=dot(len-8,1,3.8,brass,ink,.9)+dot(len-9,0,1.2,cream);
+    return group(s,'translate('+i*(w-3)+' 0) scale('+(-i)+' '+side+') rotate('+(open?73:0)+')','class="door-leaf"');
+  };
+  return rect(-w,-12,w*2,24,open?'#ae885c':'#35251f')+
+    (open?both(i=>line(-w,10*i,w,10*i,'#60422b',1.5)):'')+
+    leaf(-1)+(count===2?leaf(1):'')+
+    both(i=>rect(w*i-5,-14,10,28,g.lo,ink,1.8,2)+rivet(w*i,0,2.4))+
+    (o.access==='locked'||o.access==='hidden'?dot(0,0,13,o.access==='hidden'?'#513e55':'#8a4125','#ffdc9b',2)+
+      (o.access==='hidden'?txt(0,0,'?',19,'white'):rect(-6,-1,12,9,'#ffecb7')+path('M-4 -1V-4a4 4 0 0 1 8 0V0','none','#ffecb7',2)):'');
+}
 function gate(o,lines){
   const p=cm(o.position),e=lines.find(e=>onEdge(p,e)),w=o.widthMeters*50;
   if(!e)return '';
-  const open=o.access==='open',locked=o.access==='locked',hidden=o.access==='hidden';
-  let s=o.kind==='window'?glazedWindow(0):rect(-w,-12,w*2,24,open?'#ae885c':'#35251f')+
-    (open?line(-w,-10,w,-10,'#60422b',1.5)+line(-w,10,w,10,'#60422b',1.5)+
-      path('M-42 -9L-4 -9M-14 -14L-4 -9L-14 -4','none','#ffedb9',2.5):
-      plank(timbers(6),-w,-8,w*2,16,2)+dot(w-14,0,4,brass,ink))+
-    both(i=>rect(w*i-6,-15,12,30,'#62422f',ink,2,2)+rivet(w*i,0,2.4))+
-    (locked||hidden?dot(0,0,14,hidden?'#513e55':'#8a4125','#ffdc9b',2)+
-      (hidden?txt(0,0,'?',19,'white'):rect(-6,-1,12,9,'#ffecb7')+path('M-4 -1V-4a4 4 0 0 1 8 0V0','none','#ffecb7',2)):'');
+  const inside=roomAt(pt(p.x-20*Math.sin(angle(e)),p.y+20*Math.cos(angle(e))));
+  let s=o.kind==='window'?glazedWindow(0):doorArt(o,inside?1:-1);
   if(mode==='build'&&selected===o.id)s+=rect(-w-7,-18,w*2+14,36,'none','#ffe288',3,4);
   return group(at(p.x,p.y,angle(e)*180/pi,s+rect(-w,-18,w*2,36,'transparent')),'','data-open="'+o.id+'"');
 }
@@ -1735,6 +1902,7 @@ function overlay(){
     s+=at(o.x,o.y,degrees(o),rect(-b.w/2-4,-b.h/2-4,b.w+8,b.h+8,'none','#ffe9b0',3,4)+line(0,-b.h/2,0,-b.h/2-26,cream,2)+
       group(dot(0,-b.h/2-32,14,'#214735',cream,2)+txt(0,-b.h/2-32,'↻',22,cream),'','data-spin="1" data-drag="1"'));
     if(len)s+=lengthHandles(o,b);
+    if(o.id==='rug')s+=lengthHandles(o,b,true);
     if(isPassage(o)){const pad=clearance(o,f)[1];s+=at(pad.x,pad.y,degrees(o),rect(-pad.w/2,-24,pad.w,48,'#ecdd9533',cream,1.3)+txt(0,0,o.to===state.level?(o.from>o.to?'Upp':'Ned'):(o.to>o.from?'Upp':'Ned'),17,cream))}
   }else if(mode==='lights'){
     for(const l of f.lights)s+=group((l.uid===selected?dot(l.x,l.y,l.radius,'none','#ffd9809e',2):'')+dot(l.x,l.y,16,l.uid===selected?'#2f6147':'#4e3728',cream,2)+dot(l.x,l.y,8,l.color),'','data-pin="'+l.uid+'" data-drag="1"');
@@ -1816,8 +1984,12 @@ function roomSection(r){
 }
 function buildPanel(r){
   const o=gateSelected(),f=floor();
-  let panel=o?sect('<div class="over">Öppning · '+Math.round(o.widthMeters*100)+' cm</div><h2>'+(o.kind==='door'?'Dörr':'Fönster')+'</h2>'+
-    (o.kind==='door'?sel('access',accessNames,o.access,'Läge'):'')+'<p class="help">Dra öppningen till en annan plats på väggen.</p><div class="grid">'+btn('close','Klar')+btn('delete','Ta bort','danger')+'</div>'):roomSection(r)+
+  let panel=o?sect('<div class="over">Öppning · '+Math.round(o.widthMeters*100)+' cm</div><h2>'+(o.kind==='door'?(isDouble(o)?'Dubbeldörr':'Enkeldörr'):'Fönster')+'</h2>'+
+    (o.kind==='door'?'<svg class="sample" viewBox="'+[-o.widthMeters*50-10,-24,o.widthMeters*100+20,70].join(' ')+'">'+doorArt(o)+'</svg>'+
+      num('doorWidth',Math.round(o.widthMeters*100),'Bredd i cm',60,300)+
+      sel('doorType',doorTypes,o.doorType||'plank','Utförande')+sel('leaves',doorLeaves,o.leaves||'auto','Dörrblad')+
+      '<p class="help">Automatiskt ger två dörrblad från 140 cm.</p>'+sel('access',accessNames,o.access,'Läge'):'')+
+      '<p class="help">Dra öppningen till en annan plats på väggen.</p><div class="grid">'+btn('close','Klar')+btn('delete','Ta bort','danger')+'</div>'):roomSection(r)+
     sect('<label>Rumsnamn<input id="name" class="stretch" maxlength="32" value="'+esc(r.name)+'"></label>'+
     '<label>Beskrivning<textarea maxlength="800" id="description">'+esc(r.description)+'</textarea></label>'+
     sel('mat',floorNames,r.floor.kind,'Golv')+'<details><summary>Slitage, smuts, fukt och brand</summary>'+Object.keys(conditions).map(k=>range(k,r.floor[k],conditions[k])).join('')+'</details>');
@@ -1829,16 +2001,27 @@ function buildPanel(r){
 }
 function furnishPanel(r){
   const o=chosen(),spec=o&&(routes[o.id]||specFor(o));
-  let p=placing?sect('<div class="over">Placera</div><h2>'+(routes[placing]||assets.get(placing)).name+'</h2><p>Klicka på en ledig plats på golvet.</p>'+btn('cancelPlace','Avbryt')):o?
+  const support=o&&restingOn(o,floor().items),rug=o?.id==='rug';
+  const list=items().filter(i=>roomAt(i)?.id===r.id);
+  const picker=sel('itemList',{'':'Välj föremål…',...Object.fromEntries(list.map(i=>[i.uid,(routes[i.id]||assets.get(i.id)).name+' · '+i.uid]))},o?.uid||'',esc(r.name));
+  let p=placing?sect('<div class="over">Placera</div><h2>'+(routes[placing]||assets.get(placing)).name+'</h2>'+
+    (assets.has(placing)?'<div class="sample">'+standalone(make(placing,1,0,0))+'</div>':'')+
+    '<p>'+(assets.get(placing)?.layer===2?'Klicka på ett bord, en bardisk eller på golvet.':'Klicka på en ledig plats på golvet.')+'</p>'+btn('cancelPlace','Avbryt')):o?
     sect('<div class="pair"><h2>'+spec.name+'</h2><span class="sub">'+dimensions(o)+'</span></div>'+
     (isPassage(o)?'<p>'+levelName(o.from)+' ↔ '+levelName(o.to)+'</p>'+(o.id==='hatch'?check('covered',o.covered,'Dölj under matta'):''):
-      (spec.minLength?num('length',spec.w,'Längd i cm',spec.minLength,720)+btn('fill','Fyll ledigt utrymme'):
+      '<div class="sample">'+standalone(o)+'</div>'+
+      (support?'<span class="help">Står på '+assets.get(support.id).name.toLowerCase()+' och följer med vid flytt.</span>':'')+
+      (rug?'<div class="grid">'+num('length',spec.w,'Längd i cm',spec.minLength,720)+num('breadth',spec.h,'Bredd i cm',spec.minBreadth,720)+'</div>'+
+        sel('pattern',weaves,o.pattern||'star','Mönster'):
+        spec.minLength?num('length',spec.w,'Längd i cm',spec.minLength,720)+btn('fill','Fyll ledigt utrymme'):
         spec.sizes?sel('sizeIndex',spec.sizes.map(d=>d.w+' cm'),o.size,'Längd'):'')+
-      sel('finish',finishes[spec.material].map(a=>a[0]),o.finish,'Material')+sel('wearItem',['Nytt','Slitet','Bränt'],o.wear,'Skick')+check('on',o.on,spec.action)+num('height',heightOf(o),'Höjd i cm',1,300))+
+      (rug?'<div class="pair"><div style="flex:1">'+sel('finish',[...finishes.weave.map(a=>a[0]),'Egen färg'],o.tint?finishes.weave.length:o.finish,'Färg')+'</div><label>Egen färg<input type="color" class="stretch" id="tint" value="'+(o.tint||finishes.weave[o.finish][1])+'"></label></div>':
+      sel('finish',finishes[spec.material].map(a=>a[0]),o.finish,spec.material==='glass'?'Glas':'Material'))+
+      sel('wearItem',['Nytt','Slitet','Bränt'],o.wear,'Skick')+check('on',o.on,spec.action)+(rug?'':num('height',heightOf(o),'Höjd i cm',1,300)))+
     '<div class="pair">'+num('angle',degrees(o),'Vinkel °',0,359)+btn('rotate','↻ 90°')+'</div>'+btn('delete','Ta bort','danger')):
     roomSection(r)+sect('<p>Välj ett föremål på kartan eller lägg till ett från katalogen under ritningen.</p>');
   const available=[state.level+1,state.level-1].filter(n=>state.floors[n]);
-  return p+sect('<h3>Förbindelser</h3>'+(available.length?sel('targetLevel',Object.fromEntries(available.map(n=>[n,levelName(n)])),targetLevel,'Till våning')+'<div class="grid">'+btn('stair','Trätrappa')+btn('hatch','Lucka & stege')+'</div><p class="help">Båda ändarna flyttas tillsammans. Vilplanet måste vara fritt på båda planen.</p>':'<p>Lägg till ett plan för att placera en trappa.</p>'));
+  return (placing?'':sect(picker))+p+sect('<h3>Förbindelser</h3>'+(available.length?sel('targetLevel',Object.fromEntries(available.map(n=>[n,levelName(n)])),targetLevel,'Till våning')+'<div class="grid">'+btn('stair','Trätrappa')+btn('hatch','Lucka & stege')+'</div><p class="help">Båda ändarna flyttas tillsammans. Vilplanet måste vara fritt på båda planen.</p>':'<p>Lägg till ett plan för att placera en trappa.</p>'));
 }
 let targetLevel;
 function lightPanel(r){
@@ -1884,11 +2067,16 @@ function display(){
   $('tools').innerHTML=(mode==='build'?switcher('tool',tools,tool):'<strong>'+esc(game?current().name:levelName(state.level))+'</strong>')+
     '<div class="group right">'+btn('minus','−')+btn('fit',fmt(zoom*100)+' %')+btn('plus','+')+'</div>';
   $('catalog').hidden=mode!=='furnish';
+  for(const b of $('catalog').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.place===placing));
   room.classList.toggle('aim',tool!=='select'||!!placing);
   $('foot').innerHTML='<b>'+($('project').value==='inn'?'Nyponrosen':'Eget hus')+' · '+levelName(state.level)+'</b><span>'+(game?'Provspel':stored?'Sparat i den här webbläsaren':'Kunde inte spara lokalt')+'</span>';
   panel();paint();say(placing?'Klicka i ritningen för att placera. Esc avbryter.':tips[mode==='build'?tool:mode]);
 }
-$('catalog').innerHTML=[...assets.values()].map((a,i)=>'<button data-place="'+a.id+'">'+standalone(make(a.id,i+1,0,0),'10')+a.name+'</button>').join('');
+const shelves={'Bord och sittplatser':['table','roundTable','nightstand','bench','woodChair','chair','stool'],
+  'Bar och servering':['counter','keg','barrel','crate','wine','stein','tray'],
+  'Rum och belysning':['bed','rug','bookcase','chest','papers','fireplace','lamp','chandelier']};
+$('catalog').innerHTML=Object.entries(shelves).map(([name,ids])=>'<section><div class="over">'+name+'</div><div class="shelf">'+
+  ids.map((id,i)=>'<button data-place="'+id+'">'+standalone(make(id,i+1,0,0),3)+assets.get(id).name+'</button>').join('')+'</div></section>').join('');
 let newDestination=null;
 function openNew(add=false){
   if(add&&Object.keys(state.floors).length>=6)return say('Du kan bygga upp till sex plan i labbet.',true);
@@ -1993,7 +2181,7 @@ function action(a){
   }
   if(a==='delete')return removeSelected();
   if(a==='close'||a==='cancelPlace'){selected=placing=null;display();return}
-  if(a==='rotate')return commit(()=>Object.assign(o,orient(o,degrees(o)+90)));
+  if(a==='rotate')return commit(()=>movePiece(o,()=>Object.assign(o,orient(o,degrees(o)+90))));
   if(a==='fill')return commit(()=>setLength(o,720,true));
   if(['pin','hatch','stair'].includes(a)){placing=a;selected=null;display()}
 }
@@ -2019,6 +2207,7 @@ $('panel').onchange=e=>{
   const t=e.target,k=t.id,v=t.type==='checkbox'?t.checked:t.value,n=Number(v),f=floor(),r=current(),o=chosen(),l=pin(),a=gateSelected();
   if(k==='targetLevel'){targetLevel=n;return}
   if(k==='roomList'){rid=v;selected=null;panel();overlay();return}
+  if(k==='itemList'){selected=v?n:null;panel();overlay();return}
   if(k==='grid'||k==='labels'){if(k==='grid')grid=v;else labels=v;overlay();return}
   if(!k||['w','h'].includes(k))return;
   const details=t.closest('details');
@@ -2030,10 +2219,20 @@ $('panel').onchange=e=>{
     else if(k==='ambient')r.ambient=n;
     else if(k==='sunFrom')state.sunFrom=v;
     else if(k==='access')f.map=updateInteriorOpening(f.map,f.id,a.id,v);
+    else if(k==='doorWidth'){
+      if(!Number.isInteger(n)||n<60||n>300)throw Error('Ange dörrens bredd i hela centimeter mellan 60 och 300.');
+      a.widthMeters=n/100;
+    }
+    else if(k==='doorType'||k==='leaves')a[k]=v;
     else if(l)l[k]=k==='color'||k==='on'||k==='shadows'?v:n;
     else if(o){
-      if(k==='length'){const err=setLength(o,n);if(err)throw Error(err)}
-      else if(k==='angle'){if(!t.validity.valid||!v)throw Error('Välj en vinkel mellan 0 och 359°.');const next=orient(o,n);delete o.tilt;Object.assign(o,next)}
+      if(k==='length'||k==='breadth'){const err=setLength(o,n,false,k==='breadth');if(err)throw Error(err)}
+      else if(k==='tint'||k==='pattern')o[k]=v;
+      else if(k==='finish'&&o.id==='rug'){
+        if(n===finishes.weave.length)o.tint=o.tint||finishes.weave[o.finish][1];
+        else{delete o.tint;o.finish=n}
+      }
+      else if(k==='angle'){if(!t.validity.valid||!v)throw Error('Välj en vinkel mellan 0 och 359°.');movePiece(o,()=>{const next=orient(o,n);delete o.tilt;Object.assign(o,next)})}
       else if(k==='on'||k==='covered')o[k]=v;
       else if(k==='height'){if(!t.validity.valid)throw Error('Välj 1–300 cm.');o.height=n}
       else o[({sizeIndex:'size',wearItem:'wear'})[k]||k]=n;
@@ -2113,7 +2312,7 @@ function clickBuild(p,e){
 }
 function startDrag(e,type,obj,p){
   room.setPointerCapture(e.pointerId);
-  drag={id:e.pointerId,type,start:p,before:serial(),obj,base:{...obj}};
+  drag={id:e.pointerId,type,start:p,before:serial(),obj,base:{...obj},contents:carried(obj)};
 }
 room.onpointerdown=e=>{
   if(game||drag||e.button!==0)return;
@@ -2142,7 +2341,7 @@ room.onpointerdown=e=>{
   const spin=el.closest('[data-spin]');
   if(handle||spin){
     startDrag(e,spin?'spin':'length',chosen(),p);
-    if(handle)drag.side=+handle.dataset.end;
+    if(handle){drag.side=+handle.dataset.end;drag.wide=handle.dataset.axis==='breadth'}
     return;
   }
   const target=mode==='lights'?el.closest('[data-pin]'):el.closest('[data-object]');
@@ -2179,11 +2378,16 @@ room.onpointermove=e=>{
     const a=Math.atan2(p.y-o.y,p.x-o.x)*180/pi+90;
     delete o.tilt;Object.assign(o,orient(b,e.shiftKey?Math.round(a/15)*15:a));
   }else if(d.type==='length'){
-    const k=footprint(b),n=k.w+d.side*(dx*k.c+dy*k.s);
-    delete o.length;Object.assign(o,stretch(b,e.shiftKey?Math.round(n/10)*10:n,d.side));
-    $('length').value=specFor(o).w;say(dimensions(o));
+    const k=footprint(b),n=d.wide?k.h+d.side*(dy*k.c-dx*k.s):k.w+d.side*(dx*k.c+dy*k.s);
+    const prop=d.wide?'breadth':'length';
+    delete o[prop];Object.assign(o,stretch(b,e.shiftKey?Math.round(n/10)*10:n,d.side,d.wide));
+    $(prop).value=d.wide?specFor(o).h:specFor(o).w;say(dimensions(o));
   }else{o.x=b.x+dx;o.y=b.y+dy}
   if(d.type!=='light'){
+    if(d.contents.length&&d.type!=='length'){
+      moveContents(o,degrees(b),d.contents);
+      for(const {a} of d.contents)room.querySelector('[data-object="'+a.uid+'"]').outerHTML=furniture(a);
+    }
     const el=room.querySelector('[data-object="'+o.uid+'"]');el.outerHTML=furniture(o);
   }
   overlay();
@@ -2225,7 +2429,7 @@ window.addEventListener('keydown',e=>{
   const o=chosen()||pin();
   if(e.key==='Delete'&&(o||gateSelected()))removeSelected();
   const dir={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowRight:[1,0],ArrowLeft:[-1,0]}[e.key];
-  if(o&&dir){e.preventDefault();commit(()=>{o.x+=dir[0]*(e.shiftKey?10:1);o.y+=dir[1]*(e.shiftKey?10:1)})}
+  if(o&&dir){e.preventDefault();commit(()=>movePiece(o,()=>{o.x+=dir[0]*(e.shiftKey?10:1);o.y+=dir[1]*(e.shiftKey?10:1)}))}
 });
 try{if(localStorage.getItem('kaampi.interior.3.active')==='own')$('project').value='own'}catch{}
 loadHouse();
