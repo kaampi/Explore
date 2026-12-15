@@ -174,6 +174,33 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  await p.waitForFunction(()=>parseInt(document.querySelector('[data-act=fit]').textContent)<100);
  await act('fit');assert.equal(await p.innerText('[data-act=fit]'),'100 %');
  await p.selectOption('#project','own');await act('new');await click('#create');
+ // Isolate the hearth from all other lights. Sample along, outside and behind its mouth.
+ await p.selectOption('#period','night');await mode('furnish');await click('[data-place=fireplace]');
+ await tap(500,375);await act('done');
+ assert.equal(await p.inputValue('#fireState'),'burn');
+ assert.equal(await p.locator('#wearItem,#on').count(),0);
+ const fire=(x,y)=>redAt(500+x,375+y);
+ const base=await fire(0,-140),nearHeat=await fire(0,87);
+ assert.equal(await fire(135,0),base);assert.equal(await fire(-135,0),base);
+ assert.ok(await fire(0,140)>base+70);
+ const edgeHeat=await fire(95,140);
+ assert.ok(edgeHeat>base&&edgeHeat<await fire(0,140));
+ await option('fireState','glow');
+ const coal=await fire(0,87);assert.ok(coal>base&&coal<nearHeat);
+ assert.equal(await fire(0,210),base); // 37 cm from centre to mouth plus 155 cm of reach.
+ await p.reload();await mode('life');assert.equal(await p.inputValue('#fireState'),'glow');
+ await option('fireState','out');assert.equal(await fire(0,87),base);
+ assert.equal(await p.locator('#pieces .embers').count(),0);
+ await click('#undo');assert.equal(await p.inputValue('#fireState'),'glow');
+ await mode('furnish');await tap(500,375);await option('fireState','burn');await set('angle',90);
+ assert.ok(await fire(-140,0)>base+70);assert.equal(await fire(0,140),base);
+ await set('angle',45);assert.ok(await fire(-100,100)>base+70);
+ assert.equal(await fire(100,-100),base);assert.equal(await fire(100,100),base);
+ await mode('life');await p.uncheck('#life-embers');assert.ok(await fire(-100,100)>base+70);
+ await option('life-signs','deserted');assert.equal(await fire(-100,100),base);
+ await option('life-signs','lived');assert.ok(await fire(-100,100)>base+70);
+ await mode('furnish');await tap(500,375);await act('delete');await mode('build');
+ console.log('OK: hearth states, soft cone, shadows behind masonry, rotation, persistence, abandonment');
  await tool('door');await tap(245,0);await tap(745,0);
  assert.equal((await map()).nodes[0].interior.openings.length,2,await hint());
  await p.keyboard.press('Escape');assert.equal(await p.getAttribute('[data-tool=select]','aria-pressed'),'true');
