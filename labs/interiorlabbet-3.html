@@ -812,8 +812,13 @@ register({id:'counter',type:'bar-counter',name:'Bardisk',w:360,h:90,
   if(g.w>=300)s+=dish(x-65,8,-20)+cup(x-45,17);
   return s;
 }});
-register({id:'fireplace',type:'fireplace',name:'Eldstad',w:140,h:75,lit:250,material:'stone',action:'Tänd brasa',draw(g){
-  const r=g.rand;
+// Old plans store on/off and can mark the hearth as burnt. Keep those plans readable.
+const fireStates={burn:'Brinner',glow:'Glöder',out:'Slocknad'};
+function fireState(o){
+  return !o.on||o.wear===2?'out':o.coalsOnly?'glow':'burn';
+}
+register({id:'fireplace',type:'fireplace',name:'Eldstad',w:140,h:75,lit:250,material:'stone',draw(g){
+  const r=g.rand,low=fireState(g)==='glow';
   let s=rect(-69,-36,138,72,'#302421',ink,2,4);
   function stone(x,y,w,h){
     const b=r(2,5),t=r(1,3);
@@ -834,19 +839,19 @@ register({id:'fireplace',type:'fireplace',name:'Eldstad',w:140,h:75,lit:250,mate
     const x=r(-41,41),y=r(-11,24);
     return at(x,y,r(-65,65),path('M-3 -1L0 -2L4 0L2 2H-1Z',r()<.7?'#972e15':'#d56b18','#56211599',.75),r(.45,1.15));
   });
-  if(g.on)s+=group(embers,'','class="embers"');
+  if(g.on)s+=group(embers,'','class="embers" opacity="'+(low?.45:1)+'"');
   function log(x,y,angle,length){
     const d=length/2;
     return at(x,y,angle,rect(-d,-5,length,11,'#1d1514','#150e0b',1.5,2.4)+
-      line(2-d,-3,d-2,-3,'#765344',1.5)+line(3-d,3,d-1,3,g.on?'#e4681f':'#56443b',1.6)+
+      line(2-d,-3,d-2,-3,'#765344',1.5)+line(3-d,3,d-1,3,g.on?(low?'#873316':'#e4681f'):'#56443b',1.6)+
       repeat(9,i=>{
         const a=-d+2+i*(length-5)/9;
         return rect(a,-2.5,r(2,5),r(2,6),'#392925','#0d0a09',.6,1)+
-          line(a,2,a+r(-1,1),r(-2,1),i%3&&g.on?'#ff8b22':'#88776a',.78);
+          line(a,2,a+r(-1,1),r(-2,1),i%3&&g.on?(low?'#be4d1f':'#ff8b22'):'#88776a',.78);
       })+ellipse(d-1,0,2.6,4.6,'#604533','#1b1310',1)+ellipse(d-1,0,1.2,2.5,'#271a14'));
   }
   s+=log(-2,-4,-10,72)+log(2,15,7,70)+log(1,5,-27,62);
-  if(g.on)s+=group(repeat(12,i=>{
+  if(g.on&&!low)s+=group(repeat(12,i=>{
     const x=r(-38,38),y=r(-9,23);
     return dot(x,y,r(1.5,4.8),'#ff550c49')+line(x,y,x+r(-2,3),y+r(-2,1),i%3?'#ffc03a':'#fff0a1',r(.55,1.7));
   }),'','class="embers"');
@@ -1665,6 +1670,11 @@ function fixtures(items){
       f.fixtures*(hearth?1.99:ch?1.34:table?1.06:1.07),hearth?342:table?98:a.lit,height,91,hearth?36:14);
     src.uid=o.uid;
     if(hearth){
+      // The visible mouth faces local +Y. Keep this direction independent of motion.
+      src.front={x:-Math.sin(angle),y:Math.cos(angle)};
+      if(fireState(o)==='glow'){
+        src.low=true;src.color='#ff561d';src.power=f.fixtures*.63;src.radius=155;src.height=Math.min(32,height);
+      }
       if(mood(roomAt(o)).embers)src.fire=o.uid;
       else src.flicker=0;
     }
@@ -1685,6 +1695,16 @@ function clearRay(i,j,z,dx,dy,dz,id,shadows=true){
     if(shadows&&topZ[m]>z+1&&z>=bottomZ[m]&&owners[m]!==id)return false;
   }
   return true;
+}
+// Soft penumbra from a broad opening. Only the stonework itself catches light behind the lip.
+function hearthBeam(front,dx,dy,stone){
+  const depth=-(dx*front.x+dy*front.y),side=Math.abs(dx*front.y-dy*front.x);
+  if(stone)return .12+.72*Math.exp(-((side/56)**2+((depth+28)/36)**2));
+  if(depth<=0)return 0;
+  const inner=21+depth*.24,outer=52+depth*.94;
+  if(side>=outer)return 0;
+  const u=Math.max(0,(side-inner)/(outer-inner));
+  return 1-u*u*(3-2*u);
 }
 function cast(l){
   const a=new Float32Array(pixels),sky=l.sky,r=l.radius,limit=r*r;
@@ -1717,11 +1737,13 @@ function cast(l){
       }
     }else{
       const d2=(dx*dx+dy*dy)/limit;if(d2>=1)continue;
+      const beam=l.front?hearthBeam(l.front,dx,dy,owners[m]===l.uid):1;
+      if(!beam)continue;
       const dz=l.height-z,soft=l.soft/100,t=Math.min(1,(1-Math.sqrt(d2))/(.04+.96*soft));
-      if(clearRay(i,j,z,dx,dy,dz,l.uid,l.shadows))a[m]=t*t*(3-2*t)/(1+d2*(1+soft*4)+.48*dz*dz/limit);
+      if(clearRay(i,j,z,dx,dy,dz,l.uid,l.shadows))a[m]=beam*t*t*(3-2*t)/(1+d2*(1+soft*4)+.48*dz*dz/limit);
     }
   }
-  return {a,power:l.power/100,fire:l.fire,flicker:l.flicker||0,rgb:[1,3,5].map(i=>parseInt(l.color.slice(i,i+2),16)/255)};
+  return {a,power:l.power/100,fire:l.fire,low:l.low,flicker:l.flicker||0,rgb:[1,3,5].map(i=>parseInt(l.color.slice(i,i+2),16)/255)};
 }
 function illuminate(){
   const f=floor(),all=items(),key=JSON.stringify([f.id,f.w,f.h,rooms().map(r=>[r.roomPolygon,r.ambient,cold(r),mood(r).embers]),plan().openings,all,f.lights,state.period,state.sunFrom]);
@@ -1769,9 +1791,9 @@ function blend(t){
   if(!glow)return;
   const {ambient,buffers,fields,flux}=glow;
   flux.fill(0);
-  fields.forEach(({a,power,flicker,rgb,fire},n)=>{
+  fields.forEach(({a,power,flicker,rgb,fire,low},n)=>{
     const phase=t*.006+n*27;
-    const p=power*(motionAllowed()?(fire?heatPulse(t/1000,fire):1+flicker*.002*(Math.sin(phase)+.44*Math.sin(phase*2.7))):1);
+    const p=power*(motionAllowed()?(fire?heatPulse(t/1000,fire,low):1+flicker*.002*(Math.sin(phase)+.44*Math.sin(phase*2.7))):1);
     for(let i=0;i<pixels;i++)if(a[i]){
       const f=a[i]*p;flux[i*3]+=f*rgb[0];flux[i*3+1]+=f*rgb[1];flux[i*3+2]+=f*rgb[2];
     }
@@ -2041,6 +2063,10 @@ function buildPanel(r){
     btn('new', $('project').value==='own'?'Rita om planet':'Rita ett eget hus')+
     ($('project').value==='inn'?btn('reset','Återställ Nyponrosen','danger'):''));
 }
+function fireControl(o,r){
+  return sel('fireState',fireStates,fireState(o),'Eldstadens läge')+
+    (cold(r)?'<p class="help">Eldstaden är kall så länge rummet eller huset är övergivet.</p>':'');
+}
 function furnishPanel(r){
   const o=chosen(),spec=o&&(routes[o.id]||specFor(o));
   const support=o&&restingOn(o,floor().items),rug=o?.id==='rug';
@@ -2059,7 +2085,7 @@ function furnishPanel(r){
         spec.sizes?sel('sizeIndex',spec.sizes.map(d=>d.w+' cm'),o.size,'Längd'):'')+
       (rug?'<div class="pair"><div style="flex:1">'+sel('finish',[...finishes.weave.map(a=>a[0]),'Egen färg'],o.tint?finishes.weave.length:o.finish,'Färg')+'</div><label>Egen färg<input type="color" class="stretch" id="tint" value="'+(o.tint||finishes.weave[o.finish][1])+'"></label></div>':
       sel('finish',finishes[spec.material].map(a=>a[0]),o.finish,spec.material==='glass'?'Glas':'Material'))+
-      sel('wearItem',['Nytt','Slitet','Bränt'],o.wear,'Skick')+check('on',o.on,spec.action)+
+      (o.id==='fireplace'?fireControl(o,r):sel('wearItem',['Nytt','Slitet','Bränt'],o.wear,'Skick')+check('on',o.on,spec.action))+
       (o.id==='table'&&o.on&&o.wear!==2&&spec.w>=120?btn('reshuffle','Duka om · '+tablePlaces(o,spec.w).length+' platser'):'')+(rug?'':num('height',heightOf(o),'Höjd i cm',1,300)))+
     '<div class="pair">'+num('angle',degrees(o),'Vinkel °',0,359)+btn('rotate','↻ 90°')+'</div>'+btn('delete','Ta bort','danger')):
     roomSection(r)+sect('<p>Välj ett föremål på kartan eller lägg till ett från katalogen under ritningen.</p>');
@@ -2133,7 +2159,7 @@ function noise(x,y){
   let u=x-i,v=y-j;u*=u*(3-2*u);v*=v*(3-2*v);
   return (grain[p]*(1-u)+grain[q]*u)*(1-v)+(grain[(p+256)&65535]*(1-u)+grain[(q+256)&65535]*u)*v;
 }
-const heatPulse=(t,id)=>.83+.24*noise(id*11,t*2.7)+.13*noise(id*9+4,t*7.7)+.08*Math.sin(2.8*t+id);
+const heatPulse=(t,id,low)=>low?.87+.19*noise(id*3,t*.59)+.05*Math.sin(t*.8+id):.83+.24*noise(id*11,t*2.7)+.13*noise(id*9+4,t*7.7)+.08*Math.sin(2.8*t+id);
 function hotBed(){
   const c=document.createElement('canvas');c.width=192;c.height=98;
   const ctx=c.getContext('2d'),img=ctx.createImageData(c.width,c.height);
@@ -2162,9 +2188,10 @@ function bloom(ctx,x,y,radius,fill){
   const g=ctx.createRadialGradient(x,y,0,x,y,radius);g.addColorStop(0,fill);g.addColorStop(1,'rgba(255,73,4,0)');
   ctx.fillStyle=g;ctx.fillRect(x-radius,y-radius,radius*2,radius*2);
 }
-function heat(ctx,t,id,sparks){
+function heat(ctx,t,id,sparks,low){
   heatMap??=hotBed();
-  const {c,ctx:target,img,fuel,cracks}=heatMap,rgba=img.data,pulse=heatPulse(t,id);
+  const {c,ctx:target,img,fuel,cracks}=heatMap,rgba=img.data,pulse=heatPulse(t,id,low);
+  if(low)t*=.16;
   const time=t+id*13.72;
   for(let j=0;j<98;j++){
     const v=j*.5-17,drift=2.7*noise(31,v*.095+t*2)+1.2*Math.sin(t*3+v*.17);
@@ -2172,6 +2199,14 @@ function heat(ctx,t,id,sparks){
       const m=j*192+i,k=4*m;
       if(!fuel[m]&&!cracks[m]){rgba[k+3]=0;continue}
       const u=i*.5-48;
+      if(low){
+        // Fixed pockets under the ash brighten at different rates. No moving gas or sparks.
+        const coal=noise(u*.24+57,v*.32+10),breath=noise(u*.12+id,v*.14+time*2.7);
+        const value=pulse*(cracks[m]*.55+fuel[m]*Math.max(0,coal*1.35+breath-.72));
+        rgba[k]=255;rgba[k+1]=Math.min(149,24+value*101);rgba[k+2]=8;
+        rgba[k+3]=Math.min(222,239*value**1.48);
+        continue;
+      }
       const eddy=noise((u+drift)*.135,(v+time*19)*.089);
       const curl=noise((u+eddy*9)*.055+id,(v+time*10)*.084);
       const flare=Math.max(0,eddy*.55+curl*.75-.56);
@@ -2182,12 +2217,14 @@ function heat(ctx,t,id,sparks){
   }
   target.putImageData(img,0,0);
   ctx.save();
-  ctx.globalAlpha=Math.min(1,pulse*.8);
+  ctx.beginPath();ctx.rect(-69,-36,138,72);ctx.clip();
+  ctx.globalAlpha=Math.min(1,pulse*(low?.22:.8));
   bloom(ctx,1,6,56,'rgba(255,83,4,.34)');
   for(const s of [-1,1])bloom(ctx,45*s,1,34,'rgba(255,106,14,'+(.14+.27*noise(s*10,time*2))+')');
   bloom(ctx,0,-13,46,'rgba(255,103,12,.32)');
+  if(low)ctx.globalAlpha=pulse*.95;
   ctx.drawImage(c,-48,-17,96,49);
-  if(sparks)for(let i=0;i<7;i++){
+  if(sparks&&!low)for(let i=0;i<7;i++){
     const cycle=time/(2.8+i*.87)+i*.164,age=(cycle-Math.floor(cycle))*6;
     if(age>=1)continue;
     const seed=noise(i*13,Math.floor(cycle)),x=seed*61-30+age*7*Math.sin(6*age+i),y=14-39*age-i*.76;
@@ -2441,15 +2478,16 @@ const effects={embers:'Glöd och enstaka gnistor',dust:'Damm i solstrålar',stea
 const mood=r=>({signs:'lived',embers:true,dust:true,steam:true,swing:true,rat:false,...r?.life});
 const cold=r=>state.period==='empty'||mood(r).signs==='deserted';
 function visibleFire(o,r){
-  return o.id==='fireplace'&&o.on&&o.wear!==2&&!cold(r);
+  return o.id==='fireplace'&&fireState(o)!=='out'&&!cold(r);
 }
 function lifePanel(r){
   const cfg=mood(r),objects=items().filter(o=>roomAt(o)?.id===r.id),hearth=objects.find(o=>visibleFire(o,r))||objects.find(o=>o.id==='fireplace');
   const preview=hearth?'<div class="hearthView"><svg viewBox="-80 -45.5 160 91">'+artwork({...hearth,on:visibleFire(hearth,r)})+
     '</svg><canvas id="hearthDetail" width="480" height="273" style="mix-blend-mode:screen"></canvas></div>':'';
-  return roomSection(r)+sect(preview+sel('life-signs',signs,cfg.signs,'Bruksspår')+
+  const control=hearth&&objects.filter(o=>o.id==='fireplace').length===1?fireControl(hearth,r):'';
+  return roomSection(r)+sect(preview+control+sel('life-signs',signs,cfg.signs,'Bruksspår')+
     '<div class="life">'+Object.entries(effects).map(([k,t])=>check('life-'+k,cfg[k],t)).join('')+'</div>'+
-    '<p class="help" id="lifeStatus">'+(cold(r)?'I övergivna rum är brasan kall och maten ångar inte.':hearth&&!visibleFire(hearth,r)?'Tänd brasan under Möblera för att se glöden.':'Effekterna följer ljuset och föremålen i rummet.')+'</p>')+
+    '<p class="help" id="lifeStatus">'+(cold(r)?'I övergivna rum är brasan kall och maten ångar inte.':hearth&&!control?'Välj en eldstad under Möblera för att ändra dess läge.':'Effekterna följer ljuset och föremålen i rummet.')+'</p>')+
     sect('<div class="over">Hela huset</div>'+check('motion',motionAllowed(),'Rörelser och ljusfladder')+
       (reduced.matches?'<p class="help">Rörelser är avstängda i enhetens inställningar.</p>':''));
 }
@@ -2593,10 +2631,10 @@ function lifeTick(ms){
   const detail=$('hearthDetail');
   let drawn=false;
   for(const {o,r,clip} of a.fires){
-    ctx.save();ctx.clip(clip);ctx.translate(o.x,o.y);ctx.rotate(radians(o));heat(ctx,time,o.uid,moving);ctx.restore();
+    ctx.save();ctx.clip(clip);ctx.translate(o.x,o.y);ctx.rotate(radians(o));heat(ctx,time,o.uid,moving,o.coalsOnly);ctx.restore();
     if(detail&&r.id===rid&&!drawn){
       const dc=detail.getContext('2d');dc.clearRect(0,0,480,273);dc.save();dc.translate(240,136.5);dc.scale(3,3);
-      heat(dc,time,o.uid,moving);dc.restore();drawn=true;
+      heat(dc,time,o.uid,moving,o.coalsOnly);dc.restore();drawn=true;
     }
   }
   for(const {o,el} of a.swings){
@@ -2851,7 +2889,14 @@ $('panel').onchange=e=>{
   if(!k||['w','h'].includes(k))return;
   const details=t.closest('details');
   commit(()=>{
-    if(k==='motion')state.still=!v;
+    if(k==='fireState'){
+      const hearth=mode==='life'?items().find(i=>i.id==='fireplace'&&roomAt(i)?.id===r.id):o;
+      if(hearth?.id!=='fireplace'||!Object.hasOwn(fireStates,v))return;
+      hearth.on=v!=='out';
+      if(v==='glow')hearth.coalsOnly=true;else delete hearth.coalsOnly;
+      if(hearth.wear===2&&hearth.on)hearth.wear=0;
+    }
+    else if(k==='motion')state.still=!v;
     else if(k.startsWith('life-'))r.life={...r.life,[k.slice(5)]:v};
     else if(k==='name')r.name=v.trim()||r.name;
     else if(k==='description')r.description=v;
