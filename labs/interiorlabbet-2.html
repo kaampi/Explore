@@ -162,6 +162,12 @@ main[data-zone]{max-width:calc(var(--room-width) + clamp(315px,30vw,420px) + 18p
 #lightingPanel #ambientSettings{padding-bottom:8px}
 #period{min-width:120px}
 #status{overflow-wrap:anywhere}
+#room [data-end]{cursor:ew-resize;touch-action:none}
+#lengthField{font-size:13px;margin:0 0 12px}
+#lengthField .row{justify-content:space-between}
+#length{width:75px;height:36px;font:inherit;color:var(--ink);background:#fffdf6;border:1px solid var(--rule);border-radius:6px;padding:5px}
+#lengthField p{color:var(--muted);margin:5px 0 0}
+#fillLength{padding-inline:9px;font-size:13px}
 #ceilingLabel{display:flex;align-items:center;gap:7px;font-size:14px;min-height:32px}
 @media(prefers-reduced-motion:no-preference){
   #pieces .embers{animation:coal 2.8s ease-in-out infinite alternate}
@@ -269,6 +275,11 @@ main[data-zone]{max-width:calc(var(--room-width) + clamp(315px,30vw,420px) + 18p
     <p id="routeNote"></p>
    </div>
    <div id="furniture">
+    <div id="lengthField" hidden>
+     <div class="row"><label>Längd <input id="length" type="number" step="1" max="720"> cm</label>
+     <button id="fillLength">Fyll ledigt utrymme</button></div>
+     <p id="lengthHint"></p>
+    </div>
     <label id="sizeField" hidden>Längd × djup<select id="size"></select></label>
     <div class="fields">
      <label><span id="finishLabel">Material</span><select id="finish"></select></label>
@@ -375,22 +386,34 @@ function book(x,y,a,k=1){
 function candle(x,y){
   return dot(x+1,y+1.8,5,'#4e2f1e77')+dot(x,y,5,brass,ink)+dot(x,y,3,'#ffdf95',ink,.7)+dot(x,y,1.6,'#fffde4');
 }
-register({id:'table',type:'table',name:'Matbord',w:160,h:90,action:'Dukat bord',draw(g){
-  let s=plank(g,-79,-44,158,88,5)+both(a=>both(b=>rivet(a*74,b*39,1.9)));
+function placeSettings(w){
+  const count=Math.max(1,Math.floor(w/60)),gap=w/count;
+  return Array.from({length:count},(_,i)=>{
+    const x=(i-(count-1)/2)*gap,side=x<0?-1:1;
+    return {plate:x-4*side,mug:x+14*side};
+  });
+}
+function supports(w,inset){
+  const spans=Math.max(1,Math.ceil((w-2*inset)/152));
+  return Array.from({length:spans+1},(_,i)=>(i/spans-.5)*(w-2*inset));
+}
+register({id:'table',type:'table',name:'Matbord',w:160,h:90,minLength:80,action:'Dukat bord',draw(g){
+  let s=plank(g,1-g.w/2,-44,g.w-2,88,5)+supports(g.w,7).map(x=>both(b=>rivet(x,b*39,1.9))).join('');
   if(g.on){
     s+=rect(-14,-44,28,88,'#984430',ink,1)+both(i=>line(i*11,-43,i*11,43,'#ffce87',1.4));
     s+=repeat(5,i=>gem(0,-34+i*17,7,7,'none','#e1b466',1.5));
-    s+=both(i=>both(j=>dish(i*43,j*26,i*j*23)+cup(i*61,j*18)))+candle(0,0);
+    s+=placeSettings(g.w).map(({plate,mug})=>group(both(j=>dish(plate,j*26,Math.sign(plate)*j*23)+cup(mug,j*18)),'','class="covers"')).join('')+candle(0,0);
   }
   return s;
 }});
-register({id:'bench',type:'chair',name:'Träbänk',w:160,h:42,
+register({id:'bench',type:'chair',name:'Träbänk',w:160,h:42,minLength:60,
   sizes:[{w:100,h:42},{w:130,h:42},{w:160,h:42}],action:'Snidad kant',draw(g){
   const end=g.w/2-1,leg=end-17;
-  const trestles=both(i=>at(i*leg,0,0,
-    rect(-7,-20,14,40,g.lo,ink,1.8,2)+line(-5,-19,5,-19,g.hi,1.6)));
+  const legs=supports(g.w,18);
+  const trestles=legs.map(x=>at(x,0,0,
+    rect(-7,-20,14,40,g.lo,ink,1.8,2)+line(-5,-19,5,-19,g.hi,1.6))).join('');
   const seat=plank(g,-end,-16,2*end,32,2)+
-    both(i=>both(j=>dot(i*leg,j*8,2.4,g.lo,ink,.85)+dot(i*leg-.3,j*8-.4,1.3,g.hi)));
+    legs.map(x=>both(j=>dot(x,j*8,2.4,g.lo,ink,.85)+dot(x-.3,j*8-.4,1.3,g.hi))).join('');
   if(!g.on)return trestles+seat;
   const edge=both(i=>at(0,i*12,0,
     both(j=>line(j*7,0,j*(leg-6),0,g.lo,1.6)+gem(j*(leg-6),0,3,2,g.lo))+
@@ -416,18 +439,25 @@ register({id:'bed',type:'bed',name:'Säng',w:90,h:200,material:'textile',action:
     path('M-37 -21Q5 -16 37 -24','none',cream,2):'')+
     both(i=>rect(-43,i*91-6,86,12,'#975827',ink,2,2)+line(-37,i*91-4,38,i*91-4,'#db995b',1.7)+both(j=>rivet(j*37,i*91,2.5)));
 }});
-register({id:'bookcase',type:'storage',name:'Bokhylla',w:120,h:50,action:'Fylld hylla',draw(g){
-  let s=rect(-59,-24,118,48,g.lo,ink,2,2);
-  for(let j=0;j<2;j++){
-    const y=-20+j*21;
-    if(g.on)for(let x=-54;x<50;){
-      const w=g.rand(3,8),h=g.rand(13,17),color=['#84422e','#a78341','#435b4c','#5a3342','#3b5764','#b9713e'][Math.floor(g.rand(0,5.99))];
-      s+=rect(x,y+17-h,w,h,color,ink,.85,.7)+both(t=>line(x+.6,y+17-h/2+t*h*.31,x+w-.6,y+17-h/2+t*h*.31,brass,.7));
-      x+=w+g.rand(0,1.6);
+register({id:'bookcase',type:'storage',name:'Bokhylla',w:120,h:50,minLength:45,action:'Fylld hylla',draw(g){
+  const bays=Math.ceil(g.w/125),span=(g.w-8)/bays,edge=g.w/2-4;
+  let s=rect(1-g.w/2,-24,g.w-2,48,g.lo,ink,2,2);
+  for(let n=0;n<bays;n++){
+    const left=n*span-edge,right=left+span;
+    let bay='';
+    for(let j=0;j<2;j++){
+      const y=-20+j*21;
+      if(g.on)for(let x=left+2.6;x<right-5;){
+        const w=Math.min(right-x-2,g.rand(3,8)),h=g.rand(13,17),color=['#84422e','#a78341','#435b4c','#5a3342','#3b5764','#b9713e'][Math.floor(g.rand(0,5.99))];
+        bay+=rect(x,y+17-h,w,h,color,ink,.85,.7)+both(t=>line(x+.6,y+17-h/2+t*h*.31,x+w-.6,y+17-h/2+t*h*.31,brass,.7));
+        x+=w+g.rand(0,1.6);
+      }
+      bay+=line(left,y+18,right,y+18,g.hi,1);
     }
-    s+=line(-55,y+18,55,y+18,g.hi,1);
+    s+=group(bay,'','class="shelf-bay"');
   }
-  return s+both(i=>rect(-58,i*21-2,116,4,g.base,ink,1)+rect(55*i-2,-23,4,46,g.hi,ink,1));
+  return s+both(i=>rect(2-g.w/2,i*21-2,g.w-4,4,g.base,ink,1))+
+    repeat(bays+1,i=>rect(i*span-edge-2,-23,4,46,g.hi,ink,1));
 }});
 register({id:'chest',type:'storage',name:'Kista',w:92,h:54,defaultOn:false,action:'Öppet lock',draw(g){
   let s=plank(g,-45,-26,90,52,4);
@@ -512,10 +542,10 @@ register({id:'fireplace',type:'fireplace',name:'Eldstad',w:140,h:75,lit:250,mate
   return s+both(i=>at(i*33,25,0,rect(-2,-8,4,16,'#3b3330','#161010',1.2,1)+dot(0,-8,3.3,'#605046',ink,1)))+
     line(-46,29,46,29,'#1e1714',4)+line(-46,28,46,28,'#816851',.85);
 }});
-register({id:'lamp',type:'lamp',name:'Lykta',w:45,h:45,lit:172,layer:2,round:true,material:'metal',action:'Tänd lykta',draw(g){
-  return dot(0,0,21,g.lo,ink,1.5)+dot(0,0,18,g.base,ink,1.1)+dot(0,0,15,g.on?'#ffcd56':'#798579',ink,1)+
+register({id:'lamp',type:'lamp',name:'Lykta',w:22.5,h:22.5,lit:172,layer:2,round:true,material:'metal',action:'Tänd lykta',draw(g){
+  return at(0,0,0,dot(0,0,21,g.lo,ink,1.5)+dot(0,0,18,g.base,ink,1.1)+dot(0,0,15,g.on?'#ffcd56':'#798579',ink,1)+
     repeat(8,i=>at(0,0,i*45,line(5,0,19,0,ink,2)+line(5,0,19,0,g.hi,1)+rivet(18.5,0,1)))+
-    dot(0,0,8,g.lo,ink)+dot(0,0,6,g.on?'#fff5c5':g.base)+dot(-1,-1,2,g.hi);
+    dot(0,0,8,g.lo,ink)+dot(0,0,6,g.on?'#fff5c5':g.base)+dot(-1,-1,2,g.hi),.5);
 }});
 // All geometry and textures use the same centimetre coordinates as the objects.
 const zones={hall:[20,20,740,480],wine:[292,20,740,480],seven:[20,20,272,480]};
@@ -794,8 +824,8 @@ function roomTraces(c,k,items,field){
         for(let i=0;i<16;i++)haze(c,r(-w/2,w/2),-h/2-13,48,18,'#f0ca8969');
       }else if(o.id==='bench'||o.id==='chair'){
         const {w,h}=specFor(o);
-        for(const a of [-1,1])for(const b of [-1,1])for(let n=0;n<4;n++){
-          const x=a*(w/2-16)+r(-4,4),y=b*(h/2-5);
+        for(const leg of supports(w,o.id==='bench'?18:16))for(const b of [-1,1])for(let n=0;n<4;n++){
+          const x=leg+r(-4,4),y=b*(h/2-5);
           stroke(c,'#422716ae',1.25,x,y,x+r(-4,6),y-r(7,24));
         }
       }else if(o.id==='stair'||o.id==='hatch'){
@@ -805,7 +835,7 @@ function roomTraces(c,k,items,field){
       haze(c,0,41,95,52,'#1c130ff0');
       for(let i=0;i<115;i++)oval(c,r(-65,65),r(37,66),r(.5,2.9),r(.6,2.1),i%4?'#18130ff2':'#bcb19bc2');
     }else if(o.id==='table'||o.id==='barrel'){
-      const u=o.id==='table'?75:29;
+      const u=o.id==='table'?specFor(o).w/2-5:29;
       for(const side of [-1,1]){
         const x=u*side,y=r(-28,33);
         stain(c,r,x,y,22,'#461f0ebc');
@@ -827,7 +857,7 @@ function renderFloor(k,f){
     const base=layer(w,h);material(base,k,w,h,f.kind);
     cache=floorCache[k]={kind:f.kind,base:base.canvas,marks:{},traces:{}};
   }
-  const key=JSON.stringify(items.map(o=>[o.id,o.x,o.y,degrees(o),o.size,o.covered]));
+  const key=JSON.stringify(items.map(o=>[o.id,o.x,o.y,degrees(o),o.size,o.length,o.covered]));
   if(key!==cache.key){cache.key=key;cache.traces={}}
   const signature=JSON.stringify(f)+key;
   if(host.firstChild&&host.dataset.signature===signature)return;
@@ -898,6 +928,7 @@ function wallBeams(){
 // Reusable artwork, independent of the lab's DOM or current selection.
 function specFor(o){
   const a=assets.get(o.id),size=a.sizes?.[o.size];
+  if(a.minLength&&o.length!==undefined)return {...a,w:o.length};
   return size?{...a,...size}:a;
 }
 function artwork(item){
@@ -981,6 +1012,9 @@ const periods={morning:'Morgon',day:'Dag',dusk:'Skymning',night:'Natt',empty:'Ö
 function light(x,y,color,power,radius,height,soft=66,flicker=0){
   return {x,y,color,power,radius,height,soft,flicker,shadows:true,on:true};
 }
+function overhead(x,y,height,fixtures){
+  return {...light(x,y,'#ffc377',Math.min(200,Math.round(1.34*fixtures)),211,height,91,14),overhead:true};
+}
 function lightingDefaults(){
   const data={};
   for(const [id,ambient,sun,fixtures] of [['morning',65,96,44],['day',78,100,26],['dusk',38,35,100],['night',23,0,96],['empty',25,20,0]]){
@@ -988,6 +1022,7 @@ function lightingDefaults(){
     if(id==='dusk'||id==='night'){
       hall.points.push(light(248,215,'#ffb362',56,156,182),light(667,349,'#99bcef',32,125,157,72));
     }
+    if(fixtures)hall.points.push(overhead(445,234,208,fixtures));
     const cellar=()=>({ambient:id==='empty'?17:24,sun:0,fixtures:id==='empty'?0:100,points:[]});
     data[id]={hall,wine:cellar(),seven:cellar()};
   }
@@ -1031,9 +1066,9 @@ function starter(){
     ['barrel',352,163,'wine',0,false],['barrel',430,163,'wine'],
     ['chest',393,267,'wine',0,false],['lamp',542,248,'wine'],
     ['bed',84,132,'seven'],['bookcase',211,100,'seven',1],
-    ['lamp',190,192,'seven'],['chandelier',495,220,'hall'],['papers',341,390,'hall'],['papers',538,180,'hall']
+    ['lamp',190,192,'seven'],['papers',341,390,'hall'],['papers',538,180,'hall']
   ];
-  return {version:3,period:'dusk',lighting:lightingDefaults(),level:0,selected:1,floors:defaultFloors(),
+  return {version:4,period:'dusk',lighting:lightingDefaults(),level:0,selected:1,floors:defaultFloors(),
     rooms:{
       hall:{name:'Skänksalen',text:'Elden knäpper i Nyponrosens härd. Värden säger att det bara finns sex rum. Varför står det då en sjua på nyckelskåpet?'},
       wine:{name:'Vinförrådet',text:'Här luktar det våt sten och ek. Vid tunnorna syns märken efter något tungt som släpats över golvet.'},
@@ -1044,7 +1079,7 @@ function starter(){
       {id:'hatch',uid:2,x:113,y:315,turn:0,covered:true,locked:true,ladder:true},
       ...initial.map(([id,x,y,area,t,on],i)=>{
         const o=make(id,i+3,x,y,area,t,on);
-        const tilt=({5:3,6:-5,24:12,25:-16})[o.uid];
+        const tilt=({5:3,6:-5,23:12,24:-16})[o.uid];
         return tilt?orient(o,degrees(o)+tilt):o;
       })
     ]};
@@ -1116,7 +1151,8 @@ function validate(s){
   }
   const ids=new Set();
   for(const o of s.items){
-    if(!o||![o.uid,o.x,o.y,o.turn].every(Number.isSafeInteger)||o.uid<=0||o.uid>1e8||o.turn<0||o.turn>3||ids.has(o.uid))return false;
+    if(!o||![o.uid,o.turn].every(Number.isSafeInteger)||![o.x,o.y].every(Number.isFinite)||o.uid<=0||o.uid>1e8||o.turn<0||o.turn>3||ids.has(o.uid))return false;
+    if(o.length!==undefined&&(!assets.get(o.id)?.minLength||!Number.isInteger(o.length)||o.length<assets.get(o.id).minLength||o.length>720))return false;
     ids.add(o.uid);
     if(o.tilt!==undefined&&(!Number.isInteger(o.tilt)||o.tilt<0||o.tilt>=90))return false;
     if(o.height!==undefined&&(!Number.isInteger(o.height)||o.height<1||o.height>300))return false;
@@ -1167,6 +1203,22 @@ try{
     }
     saved.floors=floors;
     state=upgradeSeating(saved);
+    if(state.version===3){
+      // Only migrate the unmodified stock chandelier. Keep the user's custom furniture.
+      const old=state.items.find(o=>o.id==='chandelier'&&o.uid===23&&o.area==='hall'&&
+        ((o.x===495&&o.y===220)||(o.x===530&&o.y===256))&&o.on&&o.wear===0&&o.finish===0&&
+        degrees(o)===0&&o.seed===29&&o.height===undefined);
+      state.version=4;
+      if(old&&Object.values(state.lighting).every(s=>!s.hall.fixtures||s.hall.points.length<16)){
+        undo.push(JSON.stringify(state));
+        for(const id of Object.keys(periods)){
+          const f=state.lighting[id].hall;
+          if(f.fixtures)f.points.push(overhead(old.x,old.y,heightOf(old),f.fixtures));
+        }
+        state.items=state.items.filter(o=>o!==old);
+        if(state.selected===old.uid)state.selected=state.items.find(o=>o.id==='stair').uid;
+      }
+    }
   }
 }catch{}
 const chosen=()=>state.items.find(i=>i.uid===state.selected);
@@ -1483,23 +1535,27 @@ function mountLighting(){
 }
 function stamp(o,z,minZ=0){
   const b=footprint(o),w=b.w/2,h=b.h/2,dx=reach(b,1,0),dy=reach(b,0,1);
+  const dishes=o.id==='table'&&o.on&&o.wear!==2?placeSettings(b.w):null;
+  const legs=minZ?supports(b.w,o.id==='bench'?18:o.id==='table'?7:9):[];
   for(let j=Math.max(0,Math.floor((o.y-dy)/2));j<rows&&2*j<o.y+dy;j++){
     for(let i=Math.max(0,Math.floor((o.x-dx)/2));i<cols&&2*i<o.x+dx;i++){
       const x=2*i+1-o.x,y=2*j+1-o.y,u=x*b.c+y*b.s,v=y*b.c-x*b.s,m=j*cols+i;
       if((b.round?u*u+v*v>w*w:Math.abs(u)>w||Math.abs(v)>h)||z<topZ[m])continue;
       let rise=0;
-      if(o.id==='table'&&o.on&&o.wear!==2){
-        if(Math.hypot(Math.abs(u)-61,Math.abs(v)-18)<5.5)rise=11;
-        if(Math.hypot(Math.abs(u)-43,Math.abs(v)-26)<12)rise=3;
+      if(dishes){
+        const idx=Math.min(dishes.length-1,Math.floor((u+w)*dishes.length/b.w));
+        const {plate,mug}=dishes[idx];
+        if(Math.hypot(u-mug,Math.abs(v)-18)<5.5)rise=11;
+        if(Math.hypot(u-plate,Math.abs(v)-26)<12)rise=3;
         if(Math.hypot(u,v)<4)rise=12;
       }
       topZ[m]=z+rise;owners[m]=o.uid;
-      bottomZ[m]=minZ&&!(Math.abs(u)>w-13&&Math.abs(v)>h-10)?minZ:0;
+      bottomZ[m]=minZ&&!(Math.abs(v)>h-10&&legs.some(x=>Math.abs(u-x)<6))?minZ:0;
     }
   }
 }
 function buildGeometry(objects){
-  const signature=JSON.stringify([activeLevel(),objects.map(o=>[o.uid,o.id,o.size,o.x,o.y,degrees(o),heightOf(o),o.on,o.wear])]);
+  const signature=JSON.stringify([activeLevel(),objects.map(o=>[o.uid,o.id,o.size,o.length,o.x,o.y,degrees(o),heightOf(o),o.on,o.wear])]);
   if(signature===geometryKey)return;
   geometryKey=signature;lightMaps.clear();topZ.fill(0);bottomZ.fill(0);owners.fill(0);
   for(const o of objects){
@@ -1636,6 +1692,75 @@ mountLighting();
 setInterval(()=>{
   if(!document.hidden&&!reduced.matches&&animated&&!drag)blend(performance.now());
 },96);
+// Grow along a local axis, leaving the opposite end at its exact world position.
+// Each longer footprint contains the previous one, so we can search up to a wall or obstacle.
+function lengthPose(o,length,side){
+  const shift=side*(length-specFor(o).w)/2,angle=radians(o);
+  return {...o,length,x:o.x+Math.cos(angle)*shift,y:o.y+Math.sin(angle)*shift};
+}
+function stretch(o,desired,side){
+  const a=specFor(o);
+  let lo=a.w,hi=Math.min(720,Math.max(a.minLength,Math.round(desired)));
+  if(hi===lo)return o;
+  if(hi<lo)return lengthPose(o,hi,side);
+  while(lo<hi){
+    const mid=Math.ceil((lo+hi)/2);
+    if(conflict(lengthPose(o,mid,side),state.items))hi=mid-1;
+    else lo=mid;
+  }
+  return lo===a.w?o:lengthPose(o,lo,side);
+}
+function setLength(o,value,fill=false){
+  const a=specFor(o);
+  if(!a.minLength)return;
+  if(!Number.isInteger(value)||value<a.minLength||value>720)return 'Ange en längd mellan '+a.minLength+' och 720 cm.';
+  const symmetric=stretch(o,value,0);
+  const extended=stretch(stretch(symmetric,value,1),value,-1);
+  const w=specFor(extended).w;
+  if(!fill&&w!==value)return 'Det finns plats för högst '+w+' cm här. Flytta möbeln eller välj en kortare längd.';
+  Object.assign(o,extended);
+  if(fill)return 'Fritt utrymme längs möbeln är '+w+' cm.';
+}
+function dimensions(o){
+  const {w,h}=footprint(o);
+  return (w+' × '+h+' cm').replaceAll('.',',');
+}
+function lengthHandles(o,b){
+  return both(side=>{
+    const d=side*b.w/2;
+    return at(o.x+d*b.c,o.y+d*b.s,degrees(o),
+      '<g data-end="'+side+'">'+rect(-15,-16,30,32,'transparent')+
+      rect(-10,-10,20,20,'#fff8df','#294936',1.8,5)+
+      path('M-6 0H6M-3 -3L-6 0L-3 3M3 -3L6 0L3 3','none','#294936',1.65)+'</g>');
+  });
+}
+function touchEndHandle(e){
+  const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-end]');
+  if(hit)return hit;
+  for(const handle of room.querySelectorAll('[data-end]')){
+    const r=handle.getBoundingClientRect();
+    const distance=Math.hypot(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2);
+    if(distance<Math.min(13,r.width*.7))return handle;
+  }
+}
+function dragLength(p,snap){
+  const {base,end,start}=drag,o=chosen(),b=footprint(base);
+  const delta=end*((p.x-start.x)*b.c+(p.y-start.y)*b.s);
+  const wanted=snap?Math.round((b.w+delta)/10)*10:Math.round(b.w+delta);
+  const next=stretch(base,wanted,end);
+  if(next.length===undefined)delete o.length;
+  Object.assign(o,next);
+  const w=specFor(o).w;
+  $('measure').textContent=dimensions(o);
+  $('length').value=w;
+  $('mapMessage').textContent=w+' cm'+(wanted>w?' · Här tar det stopp.':wanted<w?' · Minsta längd.':' · Släpp för att spara.');
+  room.querySelector('#pieces [data-object="'+o.uid+'"]').outerHTML=piece(o);
+  $('focus').innerHTML=selectedArt(o);
+  illuminate();drawControls();
+}
+$('length').onchange=e=>edit(o=>setLength(o,e.target.valueAsNumber));
+$('length').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
+$('fillLength').onclick=()=>edit(o=>setLength(o,720,true));
 const handles=document.createElementNS(room.namespaceURI,'g');
 room.append(handles);
 function drawControls(){
@@ -1662,6 +1787,7 @@ function drawControls(){
       path('M4 3 A5 5 0 1 1 4 -3 M4 -7 V-2 H-1','none','#fff6cf',1.6)+'</g>';
     break;
   }
+  if(assets.get(o.id)?.minLength)handles.insertAdjacentHTML('beforeend',lengthHandles(o,b));
 }
 function lightControls(){
   const f=settings(currentArea()),points=f.points;
@@ -1672,7 +1798,7 @@ function lightControls(){
   $('addPin').textContent=placing?'Avbryt placering':'＋ Placera ljuspunkt';
   $('addPin').setAttribute('aria-pressed',String(placing));
   $('pinHelp').textContent=placing?'Tryck där ljuset ska hamna. Esc avbryter.':'Dra en punkt på kartan. Ändringar sparas för valt rum och ljusscenario.';
-  $('pinList').replaceChildren(...points.map((p,i)=>new Option('Ljuspunkt '+(i+1)+' · '+p.height+' cm'+(p.on?'':' · släckt'),i)));
+  $('pinList').replaceChildren(...points.map((p,i)=>new Option((p.overhead?'Takljus ':'Ljuspunkt ')+(i+1)+' · '+p.height+' cm'+(p.on?'':' · släckt'),i)));
   $('pinList').value=activePin;
   $('pinEditor').hidden=$('pinList').hidden=!l||placing;
   for(const name of Object.keys(sliders)){
@@ -1822,7 +1948,7 @@ function display(){
   $('legend').hidden=!!game||!ghost||lightMode;
   $('shelf').hidden=!!game||lightMode;
   $('overlayLabel').hidden=lightMode;
-  $('ceilingLabel').hidden=lightMode;
+  $('ceilingLabel').hidden=lightMode||!state.items.some(i=>suspended(i)&&onFloor(i,floor));
   if(suspended(o))ceilingHidden=false;
   $('hideCeiling').checked=ceilingHidden;
   $('objectPanel').hidden=lightMode;
@@ -1854,8 +1980,7 @@ function display(){
   $('furniture').hidden=$('duplicate').hidden=$('remove').hidden=link;
   $('routeBox').hidden=!link;
   $('name').textContent=label(o);
-  const {w,h}=footprint(o);
-  $('measure').textContent=w+' × '+h+' cm';
+  $('measure').textContent=dimensions(o);
   $('mapMessage').textContent=(link?'Håll vilplanet fritt. ':'')+'Dra i det runda handtaget för att rotera. Skift ger steg om 15°.';
   if(suspended(o))$('mapMessage').textContent='Ljuskronan hänger i taket. Dölj den för att komma åt möbler under den. Ljuset är kvar.';
   if(onCover(o,getRoute('hatch')))$('mapMessage').textContent='I provspelet behöver du flytta undan föremålet för att vika undan mattan.';
@@ -1871,7 +1996,13 @@ function display(){
     $('preview').innerHTML=standalone(o,Math.max(a.w,a.h)*.09);
     $('preview').querySelector('svg').removeAttribute('height');
     $('preview').querySelector('svg').removeAttribute('width');
-    $('sizeField').hidden=!a.sizes;
+    $('lengthField').hidden=!a.minLength;
+    if(a.minLength){
+      $('length').min=a.minLength;$('length').value=a.w;
+      $('lengthHint').textContent='Djupet är låst till '+a.h+' cm. Möbeln växer tills en vägg eller ett föremål tar emot.';
+      $('mapMessage').textContent='Dra i de ljusa ändhandtagen för att ändra längden. Skift ger steg om 10 cm.';
+    }
+    $('sizeField').hidden=!a.sizes||!!a.minLength;
     if(a.sizes){
       $('size').replaceChildren(...a.sizes.map(({w,h},i)=>new Option(w+' × '+h+' cm',i)));
       $('size').value=o.size;
@@ -1969,17 +2100,27 @@ room.onpointerdown=e=>{
   if(game||drag||e.button!==0)return;
   if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
   if(lightMode){e.preventDefault();lightDown(e);return}
+  // Touch targeting may prefer the furniture behind a small SVG handle.
+  const end=e.pointerType==='touch'?touchEndHandle(e):e.target.closest('[data-end]');
+  if(end){
+    e.preventDefault();room.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,end:+end.dataset.end,base:{...chosen()},start:point(e),before:serial()};
+    return;
+  }
   const spin=e.target.closest('[data-spin]');
   const target=e.target.closest('[data-object]');if(!target&&!spin)return;
   e.preventDefault();room.setPointerCapture(e.pointerId);
   if(!spin)select(+target.dataset.object);
   const p=point(e),o=chosen();
-  drag={id:e.pointerId,x:p.x-o.x,y:p.y-o.y,before:serial(),spin:!!spin,offset:degrees(o)-Math.atan2(p.y-o.y,p.x-o.x)*180/pi,target:room.querySelector('[data-object="'+o.uid+'"]')};
+  drag={id:e.pointerId,start:p,x:o.x,y:o.y,before:serial(),spin:!!spin,offset:degrees(o)-Math.atan2(p.y-o.y,p.x-o.x)*180/pi,target:room.querySelector('[data-object="'+o.uid+'"]')};
 };
 room.onpointermove=e=>{
   if(!drag||drag.id!==e.pointerId)return;
-  const p=point(e),o=chosen(),x=Math.round(p.x-drag.x),y=Math.round(p.y-drag.y);
-  if(drag.light){movePin(x,y);drawControls();illuminate();return}
+  const p=point(e),o=chosen();
+  if(drag.light){movePin(Math.round(p.x-drag.x),Math.round(p.y-drag.y));drawControls();illuminate();return}
+  if(drag.end){dragLength(p,e.shiftKey);return}
+  // Round the displacement only. A shelf fitted between walls can have a half-centimetre centre.
+  const x=drag.x+Math.round(p.x-drag.start.x),y=drag.y+Math.round(p.y-drag.start.y);
   const a=drag.offset+Math.atan2(p.y-o.y,p.x-o.x)*180/pi;
   const msg=drag.spin?setAngle(o,e.shiftKey?Math.round(a/15)*15:a):conflict({...o,x,y},state.items);
   drag.err=msg;room.classList.toggle('blocked',!!msg);
