@@ -27,7 +27,9 @@ section{min-width:0}.board,aside{border-radius:10px;overflow:hidden;border:1px s
 #room{width:100%;height:100%;display:block;touch-action:none;isolation:isolate;user-select:none;stroke-linecap:round;stroke-linejoin:round}
 #overlay{pointer-events:none}#overlay [data-room],#overlay [data-end],#overlay [data-node],#overlay [data-drag]{pointer-events:all}
 #overlay [data-pin] ellipse[fill="none"]{pointer-events:none}
-#room.zoomed{touch-action:pan-x pan-y}
+#room{position:relative}#room.panning,#room.panning *{cursor:grabbing!important}
+#room [data-rat]{pointer-events:all;cursor:pointer}
+#room.zoomed{touch-action:none}
 #room.zoomed [data-node],#room.zoomed [data-open],#room.zoomed [data-object],#room.zoomed [data-end],#room.zoomed [data-drag]{touch-action:none}
 @media(max-width:900px){#stage{height:clamp(320px,74vw,640px)}}
 @media(max-width:540px){#stage{height:85vw}}
@@ -75,7 +77,7 @@ dialog::backdrop{background:#1b261fa6}form{display:grid;gap:15px}
 <div class="row"><select id="period" aria-label="Tid på dygnet"></select><button id="undo">↶ Ångra</button><button id="redo">↷ Gör om</button></div></div>
 <main><section><div class="board"><div id="tools" class="tools"></div>
 <div class="stage" id="stage"><svg id="room" xmlns="http://www.w3.org/2000/svg" aria-label="Planritning" tabindex="0">
-<g id="base"></g><g id="scuffs" pointer-events="none"></g><g id="pieces"></g><g id="fauna" pointer-events="none"></g>
+<g id="base"></g><g id="scuffs" pointer-events="none"></g><g id="pieces"></g><g id="fauna"></g>
 <foreignObject style="mix-blend-mode:multiply;pointer-events:none"><canvas id="shade" style="width:100%;height:100%;display:block"></canvas></foreignObject>
 <foreignObject style="mix-blend-mode:screen;pointer-events:none"><canvas id="shine" style="width:100%;height:100%;display:block"></canvas></foreignObject>
 <foreignObject id="airLayer" pointer-events="none"><canvas id="air" style="width:100%;height:100%;display:block"></canvas></foreignObject>
@@ -691,6 +693,17 @@ function placeSettings(w){
     return {plate:x-4*side,mug:x+14*side};
   });
 }
+// Seat choices depend only on this table and its last reshuffle.
+function tablePlaces(o,w){
+  const seats=placeSettings(w).flatMap(place=>[-1,1].map(side=>({...place,side})));
+  const rng=makeRng(Math.imul(o.serving??o.seed,2654435761));
+  const n=Math.min(seats.length,Math.floor(rng(2,Math.min(6,seats.length)+.99)));
+  for(let i=seats.length-1;i>0;i--){
+    const j=Math.floor(rng(0,i+.99));
+    [seats[i],seats[j]]=[seats[j],seats[i]];
+  }
+  return seats.slice(0,n);
+}
 function supports(w,inset){
   const spans=Math.max(1,Math.ceil((w-2*inset)/152));
   return Array.from({length:spans+1},(_,i)=>(i/spans-.5)*(w-2*inset));
@@ -700,7 +713,7 @@ register({id:'table',type:'table',name:'Matbord',w:160,h:90,minLength:80,action:
   if(g.on){
     s+=rect(-14,-44,28,88,'#984430',ink,1)+both(i=>line(i*11,-43,i*11,43,'#ffce87',1.4));
     s+=repeat(5,i=>gem(0,-34+i*17,7,7,'none','#e1b466',1.5));
-    s+=placeSettings(g.w).map(({plate,mug})=>group(both(j=>dish(plate,j*26,Math.sign(plate)*j*23)+cup(mug,j*18)),'','class="covers"')).join('')+candle(0,0);
+    s+=tablePlaces(g,g.w).map(({plate,mug,side:j})=>group(dish(plate,j*26,Math.sign(plate)*j*23)+cup(mug,j*18),'','class="covers"')).join('')+candle(0,0);
   }
   return s;
 }});
@@ -1617,7 +1630,7 @@ function inWingShadow(sky,x,y,h){
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 function stamp(o,z,minZ=0){
   const b=footprint(o),w=b.w/2,h=b.h/2,dx=reach(b,1,0),dy=reach(b,0,1);
-  const dishes=o.id==='table'&&o.on&&o.wear!==2?placeSettings(b.w):null;
+  const dishes=o.id==='table'&&o.on&&o.wear!==2?tablePlaces(o,b.w):null;
   const legs=minZ?supports(b.w,o.id==='bench'?18:o.id==='table'?7:9):[];
   for(let j=Math.max(0,Math.floor((o.y-dy)/unit));j<rows&&unit*j<o.y+dy;j++){
     for(let i=Math.max(0,Math.floor((o.x-dx)/unit));i<cols&&unit*i<o.x+dx;i++){
@@ -1625,10 +1638,10 @@ function stamp(o,z,minZ=0){
       if((b.round?u*u+v*v>w*w:Math.abs(u)>w||Math.abs(v)>h)||z<topZ[m])continue;
       let rise=0;
       if(dishes){
-        const idx=Math.min(dishes.length-1,Math.floor((u+w)*dishes.length/b.w));
-        const {plate,mug}=dishes[idx];
-        if(Math.hypot(u-mug,Math.abs(v)-18)<5.5)rise=11;
-        if(Math.hypot(u-plate,Math.abs(v)-26)<12)rise=3;
+        for(const {plate,mug,side} of dishes){
+          if(Math.hypot(u-mug,v-side*18)<5.5)rise=11;
+          if(Math.hypot(u-plate,v-side*26)<12)rise=3;
+        }
         if(Math.hypot(u,v)<4)rise=12;
       }
       topZ[m]=z+rise;owners[m]=o.uid;
@@ -1649,7 +1662,7 @@ function fixtures(items){
     let height=hearth?Math.min(70,heightOf(o)):heightOf(o)+(table?16:0);
     if(o.id==='lamp')height+=heightOf(restingOn(o,items)||{})||0;
     const src=light(x,y,hearth?'#ff8633':table?'#ffb759':'#ffc377',
-      f.fixtures*(hearth?1.72:ch?1.34:table?1.06:1.07),hearth?235:table?98:a.lit,height,91,hearth?36:14);
+      f.fixtures*(hearth?1.99:ch?1.34:table?1.06:1.07),hearth?342:table?98:a.lit,height,91,hearth?36:14);
     src.uid=o.uid;
     if(hearth){
       if(mood(roomAt(o)).embers)src.fire=o.uid;
@@ -1880,8 +1893,7 @@ function sizeBoard(w,h){
   for(const canvas of [$('shade'),$('shine')]){
     canvas.parentElement.setAttribute('width',w);canvas.parentElement.setAttribute('height',h);
   }
-  room.style.width=zoom*100+'%';room.style.height=zoom*100+'%';
-  room.classList.toggle('zoomed',zoom>1);
+  scaleBoard();
 }
 function paint(){
   const f=floor(),lines=edges(),shell=plan().outline.map(p=>cm(p));
@@ -1923,8 +1935,21 @@ function overlay(){
   }else if(mode==='lights'){
     for(const l of f.lights)s+=group((l.uid===selected?dot(l.x,l.y,l.radius,'none','#ffd9809e',2):'')+dot(l.x,l.y,16,l.uid===selected?'#2f6147':'#4e3728',cream,2)+dot(l.x,l.y,8,l.color),'','data-pin="'+l.uid+'" data-drag="1"');
   }else if(mode==='play'&&r){
-    s+='<path d="'+dPath(plan().outline.map(p=>cm(p)))+dPath(poly(r))+'" fill-rule="evenodd" fill="#262b24" stroke="#262b24" stroke-width="1"/>';
-    const lines=edges();s+=lines.filter(e=>e.rooms.includes(r.id)).map(wallArt).join('');
+    const key=id=>state.level+'/'+id;
+    game.visited.add(key(r.id));
+    const seen=id=>game.visited.has(key(id));
+    for(const other of rooms())if(other.id!==r.id){
+      const known=seen(other.id);
+      s+='<path data-fog="'+(known?'visited':'unknown')+'" d="'+dPath(poly(other))+'" fill="'+(known?'#080c16':'#000')+'" fill-opacity="'+(known?.63:1)+'" stroke="#000" stroke-width="1"/>';
+    }
+    const lines=edges();
+    s+=lines.filter(e=>!e.rooms.some(seen)).map(e=>line(e.a.x,e.a.y,e.b.x,e.b.y,'#000',25)).join('');
+    const memory=lines.filter(e=>e.rooms.some(seen)&&!e.rooms.includes(r.id));
+    if(memory.length){
+      const gates=plan().openings.filter(o=>o.access!=='hidden'&&memory.some(e=>onEdge(cm(o.position),e)));
+      s+=group(memory.map(wallArt).join('')+gates.map(o=>gate(o,lines)).join(''),'','style="filter:brightness(.46)"');
+    }
+    s+=lines.filter(e=>e.rooms.includes(r.id)).map(wallArt).join('');
     for(const a of plan().openings){
       const e=lines.find(e=>onEdge(cm(a.position),e));if(a.access!=='hidden'&&e?.rooms.includes(r.id))s+=gate(a,lines);
     }
@@ -2021,9 +2046,9 @@ function furnishPanel(r){
   const support=o&&restingOn(o,floor().items),rug=o?.id==='rug';
   const list=items().filter(i=>roomAt(i)?.id===r.id);
   const picker=sel('itemList',{'':'Välj föremål…',...Object.fromEntries(list.map(i=>[i.uid,(routes[i.id]||assets.get(i.id)).name+' · '+i.uid]))},o?.uid||'',esc(r.name));
-  let p=placing?sect('<div class="over">Placera</div><h2>'+(routes[placing]||assets.get(placing)).name+'</h2>'+
+  let p=placing&&!o?sect('<div class="over">Placera</div><h2>'+(routes[placing]||assets.get(placing)).name+'</h2>'+
     (assets.has(placing)?'<div class="sample">'+standalone(make(placing,1,0,0))+'</div>':'')+
-    '<p>'+(assets.get(placing)?.layer===2?'Klicka på ett bord, en bardisk eller på golvet.':'Klicka på en ledig plats på golvet.')+'</p>'+btn('cancelPlace','Avbryt')):o?
+    '<p>'+(assets.get(placing)?.layer===2?'Klicka på ett bord, en bardisk eller på golvet.':'Klicka på en ledig plats på golvet.')+'</p>'):o?
     sect('<div class="pair"><h2>'+spec.name+'</h2><span class="sub">'+dimensions(o)+'</span></div>'+
     (isPassage(o)?'<p>'+levelName(o.from)+' ↔ '+levelName(o.to)+'</p>'+(o.id==='hatch'?check('covered',o.covered,'Dölj under matta'):''):
       '<div class="sample">'+standalone(o)+'</div>'+
@@ -2034,7 +2059,8 @@ function furnishPanel(r){
         spec.sizes?sel('sizeIndex',spec.sizes.map(d=>d.w+' cm'),o.size,'Längd'):'')+
       (rug?'<div class="pair"><div style="flex:1">'+sel('finish',[...finishes.weave.map(a=>a[0]),'Egen färg'],o.tint?finishes.weave.length:o.finish,'Färg')+'</div><label>Egen färg<input type="color" class="stretch" id="tint" value="'+(o.tint||finishes.weave[o.finish][1])+'"></label></div>':
       sel('finish',finishes[spec.material].map(a=>a[0]),o.finish,spec.material==='glass'?'Glas':'Material'))+
-      sel('wearItem',['Nytt','Slitet','Bränt'],o.wear,'Skick')+check('on',o.on,spec.action)+(rug?'':num('height',heightOf(o),'Höjd i cm',1,300)))+
+      sel('wearItem',['Nytt','Slitet','Bränt'],o.wear,'Skick')+check('on',o.on,spec.action)+
+      (o.id==='table'&&o.on&&o.wear!==2&&spec.w>=120?btn('reshuffle','Duka om · '+tablePlaces(o,spec.w).length+' platser'):'')+(rug?'':num('height',heightOf(o),'Höjd i cm',1,300)))+
     '<div class="pair">'+num('angle',degrees(o),'Vinkel °',0,359)+btn('rotate','↻ 90°')+'</div>'+btn('delete','Ta bort','danger')):
     roomSection(r)+sect('<p>Välj ett föremål på kartan eller lägg till ett från katalogen under ritningen.</p>');
   const available=[state.level+1,state.level-1].filter(n=>state.floors[n]);
@@ -2071,6 +2097,10 @@ function playPanel(r){
 function panel(){
   const r=current();rid=r.id;
   $('panel').innerHTML=({build:buildPanel,furnish:furnishPanel,lights:lightPanel,life:lifePanel,play:playPanel})[mode](r);
+  if(placing||['door','window'].includes(tool)){
+    const name=placing==='pin'?'Ljuspunkt':placing?(routes[placing]||assets.get(placing)).name:tools[tool];
+    $('panel').insertAdjacentHTML('afterbegin',sect('<div class="pair"><b>Placera fler · '+esc(name)+'</b>'+btn('done','Klar','primary')+'</div><p class="help">Klicka för varje placering. Esc avslutar.</p>'));
+  }
   if($('targetLevel'))targetLevel=Number($('targetLevel').value);
 }
 function display(){
@@ -2082,12 +2112,13 @@ function display(){
   $('modes').innerHTML=switcher('mode',modes,mode);
   $('undo').disabled=!!game||!!draft||!undo.length;$('redo').disabled=!!game||!!draft||!redo.length;
   $('tools').innerHTML=(mode==='build'?switcher('tool',tools,tool):'<strong>'+esc(game?current().name:levelName(state.level))+'</strong>')+
-    '<div class="group right">'+btn('minus','−')+btn('fit',fmt(zoom*100)+' %')+btn('plus','+')+'</div>';
+    '<div class="group right">'+btn('minus','−')+btn('fit',Math.round(zoom*100)+' %')+btn('plus','+')+'</div>';
+  $('tools').querySelector('[data-act=fit]').title='Visa hela huset · Zooma med mushjulet och panorera med mellanslag + dra';
   $('catalog').hidden=mode!=='furnish';
   for(const b of $('catalog').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.place===placing));
   room.classList.toggle('aim',tool!=='select'||!!placing);
   $('foot').innerHTML='<b>'+($('project').value==='inn'?'Nyponrosen':'Eget hus')+' · '+levelName(state.level)+'</b><span>'+(game?'Provspel':stored?'Sparat i den här webbläsaren':'Kunde inte spara lokalt')+'</span>';
-  panel();paint();say(placing?'Klicka i ritningen för att placera. Esc avbryter.':tips[mode==='build'?tool:mode]);
+  panel();paint();say(placing?'Klicka i ritningen för att placera. Esc avslutar.':tips[mode==='build'?tool:mode]);
 }
 const shelves={'Bord och sittplatser':['table','roundTable','nightstand','bench','woodChair','chair','stool'],
   'Bar och servering':['counter','keg','barrel','crate','wine','stein','tray'],
@@ -2166,14 +2197,41 @@ function heat(ctx,t,id,sparks){
   }
   ctx.restore();
 }
+let squeakAudio,ratSound=true;
+try{ratSound=localStorage.getItem('kaampi.ratSound')!=='off'}catch{}
+function squeak(){
+  if(!ratSound)return;
+  try{
+    squeakAudio??=new AudioContext();
+    const ac=squeakAudio,t=ac.currentTime+.008,f=1460+Math.random()*245;
+    if(ac.state==='suspended')ac.resume().catch(()=>{});
+    for(const [offset,mul,gain] of [[0,1,.046],[.004,2.03,.007],[.096,1.12,.021]]){
+      const o=ac.createOscillator(),g=ac.createGain(),a=t+offset;
+      o.frequency.setValueAtTime(f*mul*.82,a);
+      o.frequency.exponentialRampToValueAtTime(f*mul*1.52,a+.026);
+      o.frequency.exponentialRampToValueAtTime(f*mul*.89,a+.081);
+      g.gain.setValueAtTime(0,a);g.gain.linearRampToValueAtTime(gain,a+.009);
+      g.gain.exponentialRampToValueAtTime(.0001,a+.083);
+      o.connect(g).connect(ac.destination);o.start(a);o.stop(a+.087);
+    }
+  }catch{} // The visual response also works with audio unavailable.
+}
+function scareRat(target){
+  const rat=sceneLife?.rats.find(fn=>fn.node===target);
+  if(rat&&rat.scare())squeak();
+}
 // The animal belongs to one room. Find paths on a clearance grid and prefer cover.
 // Block whole footprints, including stairs, so it never cuts through a bed or barrel.
 function ratRoute(r){
   const step=12,bounds=polygonBounds(poly(r)),w=Math.ceil(bounds.width/step),h=Math.ceil(bounds.height/step);
-  const blocks=edges().filter(e=>e.rooms.includes(r.id)).map(wallBox);
+  const blocks=edges().filter(e=>e.rooms.includes(r.id)).map(e=>({...wallBox(e),wall:true}));
+  const shelters=blocks.slice();
   for(const o of items()){
     const layer=assets.get(o.id)?.layer;
-    if(layer!==0&&layer!==3&&!restingOn(o,floor().items))blocks.push(footprint(o));
+    if(layer!==0&&layer!==3&&!restingOn(o,floor().items)){
+      const b=footprint(o);blocks.push(b);
+      if(['table','roundTable','barrel','counter','bed','crate','chest','bookcase'].includes(o.id))shelters.push(b);
+    }
   }
   const pos=i=>pt(bounds.left+(i%w+.5)*step,bounds.top+((i/w|0)+.5)*step);
   const open=new Uint8Array(w*h),dirs=[-1,1,-w,w];
@@ -2194,46 +2252,129 @@ function ratRoute(r){
   const cover=largest.filter(i=>neighbours(i).length<4);
   const pick=a=>a[Math.floor(Math.random()*a.length)];
   let index=pick(cover.length?cover:largest),route=[];
-  function choose(){
-    const start=index,origin=pos(start);
-    let far=cover.filter(i=>{const d=distance(origin,pos(i));return d>80&&d<325});
-    if(!far.length)far=largest.filter(i=>i!==start);
-    const target=pick(far),queue=[start],came=new Map([[start,null]]);
-    for(const i of queue){
-      if(i===target)break;
-      for(const j of neighbours(i))if(!came.has(j)){came.set(j,i);queue.push(j)}
+  const blendPoint=(a,b,t)=>pt(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t);
+  const clear=(a,b,ignore=null)=>{
+    const count=Math.ceil(distance(a,b)/5);
+    for(let j=1;j<=count;j++){
+      const v=blendPoint(a,b,j/count),zone=box(v.x,v.y,27,27,0,true);
+      if(blocks.some(b=>b!==ignore&&hit(zone,b)))return false;
     }
-    const path=[];
-    for(let i=target;i!==start;i=came.get(i))path.push(i);
-    // Straighten stair-stepped routes only along checked, obstacle-free segments.
-    const clear=(a,b)=>{
-      const count=Math.ceil(distance(a,b)/5);
-      for(let j=1;j<count;j++){
-        const f=j/count,zone=box(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f,34,34);
-        if(blocks.some(b=>hit(zone,b)))return false;
-      }
-      return true;
-    };
-    path.reverse();route=[];
-    for(let k=0;k<path.length;){
-      let end=Math.min(k+18,path.length-1);
-      while(end>k&&!clear(pos(index),pos(path[end])))end--;
-      index=path[end];route.push(pos(index));k=end+1;
+    return true;
+  };
+  // Only the last few centimetres enter cover. A wall gap cannot be a doorway.
+  const holes=new Map(),openings=plan().openings.map(o=>({...cm(o.position),radius:o.widthMeters*50+17}));
+  for(const i of cover){
+    const a=pos(i);
+    for(const b of shelters){
+      const x=a.x-b.x,y=a.y-b.y,u=b.c*x+b.s*y,v=b.c*y-b.s*x;
+      if(Math.abs(u)>b.w/2+46||Math.abs(v)>b.h/2+46)continue;
+      let nx,ny,d;
+      if(b.round){
+        const l=Math.hypot(x,y);nx=-x/l;ny=-y/l;d=l-b.w/2;
+      }else if(Math.abs(u)<b.w/2-9){
+        nx=b.s*Math.sign(v);ny=-b.c*Math.sign(v);d=Math.abs(v)-b.h/2;
+      }else if(!b.wall&&Math.abs(v)<b.h/2-9){
+        nx=-b.c*Math.sign(u);ny=-b.s*Math.sign(u);d=Math.abs(u)-b.w/2;
+      }else continue;
+      const lip=pt(a.x+nx*d,a.y+ny*d);
+      if(d>45||d<0||b.wall&&openings.some(o=>distance(lip,o)<o.radius)||!clear(a,lip,b))continue;
+      if(!holes.has(i)||holes.get(i).d>d)holes.set(i,{a,lip,nx,ny,d});
     }
   }
   const p=pos(index),tail=Array.from({length:10},()=>({...p}));
-  let pause=.5,heading=0,steps=0,speed=0;
+  let pause=.5,heading=0,steps=0,speed=0,escape=null,phase='wander',depth=0;
+  // Bend open stretches and round corners, retaining the checked path in narrow gaps.
+  function curve(path){
+    let pts=[{...p}];
+    for(let k=0;k<path.length;){
+      const a=pts.at(-1);
+      let end=Math.min(k+16,path.length-1);
+      while(end>k&&!clear(a,pos(path[end])))end--;
+      const b=pos(path[end]),length=distance(a,b);
+      if(length>28){
+        const side=Math.random()<.5?-1:1;
+        for(const offset of [Math.min(length*.21,24),9,4,-6]){
+          const m=blendPoint(a,b,.36+Math.random()*.28),s=side*offset/length;
+          m.x+=(b.y-a.y)*s;m.y-=(b.x-a.x)*s;
+          if(clear(a,m)&&clear(m,b)){pts.push(m);break}
+        }
+      }
+      pts.push(b);k=end+1;
+    }
+    for(let pass=0;pass<3;pass++){
+      const smooth=[pts[0]];
+      for(let j=1;j<pts.length-1;j++){
+        const a=blendPoint(pts[j-1],pts[j],.73),b=blendPoint(pts[j],pts[j+1],.27);
+        if(clear(a,b))smooth.push(a,b);else smooth.push(pts[j]);
+      }
+      smooth.push(pts.at(-1));pts=smooth;
+    }
+    return pts.slice(1);
+  }
+  function choose(flee=false){
+    if(flee){
+      // A click can interrupt a run between grid points.
+      let nearest=Infinity;
+      for(const i of largest){
+        const d=distance(p,pos(i));
+        if(d<nearest&&clear(p,pos(i))){nearest=d;index=i}
+      }
+    }
+    const start=index,queue=[start],came=new Map([[start,null]]);
+    let target;
+    if(!flee){
+      const far=cover.filter(i=>{const d=distance(p,pos(i));return d>80&&d<325});
+      target=pick(far.length?far:largest.filter(i=>i!==start));
+    }
+    let best=Infinity;
+    const cost=new Map([[start,distance(p,pos(start))]]);
+    for(const i of queue){
+      if(!flee&&i===target)break;
+      if(flee&&cost.get(i)>best)break;
+      const hole=holes.get(i);
+      if(flee&&hole&&cost.get(i)+hole.d<best){best=cost.get(i)+hole.d;target=i}
+      for(const j of neighbours(i))if(!came.has(j)){came.set(j,i);cost.set(j,cost.get(i)+step);queue.push(j)}
+    }
+    if(target==null)target=pick(cover.length?cover:largest);
+    const path=[];
+    for(let i=target;i!==start;i=came.get(i))path.push(i);
+    if(flee)path.push(start);
+    route=curve(path.reverse());index=target;
+    escape=(flee||Math.random()<.26)?holes.get(target):null;
+    phase=flee?'flee':'wander';pause=0;
+  }
   function stepRat(dt){
     if(pause>0){pause-=dt;return}
+    if(phase==='hidden'){
+      phase='emerge';heading+=pi;
+      for(const v of tail)Object.assign(v,p);
+    }
+    if(phase==='enter'||phase==='emerge'){
+      const {lip,nx,ny,d}=escape;
+      const into=phase==='enter';
+      speed=into?225:82;
+      depth=Math.min(28,Math.max(-d,depth+dt*speed*(into?1:-1)));
+      p.x=lip.x+nx*depth;p.y=lip.y+ny*depth;
+      heading=Math.atan2(ny,nx)+(into?0:pi);steps+=speed*dt*.45;
+      if(into&&depth>=28){phase='hidden';pause=2.8+Math.random()*3.2;speed=0}
+      if(!into&&depth<=-d){phase='wander';pause=.7+Math.random();speed=0;escape=null}
+      return;
+    }
     if(!route.length)choose();
-    const q=route[0],d=distance(p,q),goal=Math.atan2(q.y-p.y,q.x-p.x);
-    heading+=Math.atan2(Math.sin(goal-heading),Math.cos(goal-heading))*Math.min(1,dt*17);
-    speed=Math.min(139,speed+dt*550,route.length>1?139:Math.sqrt(d*1050));
-    const move=Math.min(d,speed*dt);
-    p.x+=move*Math.cos(goal);p.y+=move*Math.sin(goal);steps+=move*.45;
-    if(d-move<.01){
-      route.shift();
-      if(!route.length){pause=1.6+Math.random()*5.2;speed=0}
+    const fast=phase==='flee';
+    speed=Math.min(fast?246:117+22*Math.sin(steps*.09),speed+dt*(fast?1200:540));
+    if(!escape)speed=Math.min(speed,Math.max(28,Math.sqrt(distance(p,route.at(-1))*920)));
+    let budget=speed*dt;
+    while(route.length&&budget>0){
+      const q=route[0],d=distance(p,q),goal=Math.atan2(q.y-p.y,q.x-p.x);
+      const move=Math.min(d,budget);
+      if(d>.001)heading+=Math.atan2(Math.sin(goal-heading),Math.cos(goal-heading))*Math.min(1,dt*19);
+      p.x+=move*Math.cos(goal);p.y+=move*Math.sin(goal);steps+=move*.45;budget-=move;
+      if(d-move<.01)route.shift();
+    }
+    if(!route.length){
+      if(escape){phase='enter';depth=-escape.d}
+      else{phase='wander';pause=1.6+Math.random()*4;speed=0}
     }
   }
   const node=document.createElementNS(room.namespaceURI,'g');
@@ -2246,9 +2387,23 @@ function ratRoute(r){
   const head=path('M2 -3Q7 -6 14 0Q7 6 2 3Z','#79604c','#2e201b',.6)+
     both(i=>dot(4.5,i*3.3,1.9,'#a47961','#392621',.55)+dot(8.7,i*1.9,.89,'#191211')+dot(9,i*1.8,.29,'#ffe9bd')+
     line(11,i,13,5*i,'#dec8a89c',.35)+line(12,i,15,3*i,'#dec8a89c',.3))+dot(14,0,.8,'#38241c');
-  return (time,dt)=>{
-    if(!node.isConnected)$('fauna').append(node);
-    stepRat(dt);
+  const wrap=document.createElementNS(room.namespaceURI,'g');
+  const clip=document.createElementNS(room.namespaceURI,'clipPath'),cut=document.createElementNS(room.namespaceURI,'path');
+  clip.id='cover-'+r.id;clip.append(cut);wrap.append(clip,node);
+  let stillHidden=false;
+  const tick=(time,dt)=>{
+    if(!wrap.isConnected)$('fauna').append(wrap);
+    if(dt&&!stillHidden)stepRat(dt);
+    const hidden=phase==='hidden'||stillHidden;
+    node.dataset.phase=hidden?'hidden':phase;
+    node.style.display=hidden?'none':'';
+    if(hidden)return;
+    if(escape&&(phase==='enter'||phase==='emerge')){
+      const {lip,nx,ny}=escape;
+      const at=(u,v)=>pt(lip.x+nx*u-ny*v,lip.y+ny*u+nx*v);
+      cut.setAttribute('d',dPath([at(-128,-100),at(0,-100),at(0,100),at(-128,100)]));
+      wrap.setAttribute('clip-path','url(#'+clip.id+')');
+    }else wrap.removeAttribute('clip-path');
     let end=pt(p.x-9*Math.cos(heading),p.y-9*Math.sin(heading)),d='M'+end.x+' '+end.y;
     for(let j=0;j<tail.length;j++){
       const v=tail[j],a=Math.atan2(v.y-end.y,v.x-end.x);
@@ -2257,12 +2412,27 @@ function ratRoute(r){
     }
     const stride=speed?Math.sin(steps)*2.1:0,sniff=speed?stride:Math.sin(time*4)*6;
     node.setAttribute('transform','translate('+p.x+' '+p.y+')');
-    node.innerHTML=group(path(d,'none','#271b1aaa',2.2)+path(d,'none','#ab8067',1.25),'translate('+(-p.x)+' '+(-p.y)+')')+
+    node.innerHTML=dot(0,0,Math.min(33,Math.max(14,12/room.getScreenCTM().a)),'transparent')+group(path(d,'none','#271b1aaa',2.2)+path(d,'none','#ab8067',1.25),'translate('+(-p.x)+' '+(-p.y)+')')+
       at(0,0,heading*180/pi,ellipse(1,2,14,6,'#160d0ab0')+
         both(i=>both(j=>ellipse(j*5+i*j*stride,i*4.5,2.1,.95,'#b58262','#432d23',.45)))+
         ellipse(-2,0,10.6,5+.24*Math.sin(time*6),'#49372c','#231814',.75)+ellipse(-3,-.6,8.5,4,'#79624d')+
         ellipse(-3,-1.7,6,2,'#ac8f695c')+hairs+at(0,0,sniff,head));
   };
+  tick.node=node;
+  tick.scare=()=>{
+    if(stillHidden||phase==='hidden')return false;
+    if(!motionAllowed()){
+      stillHidden=true;tick(0,0);
+      setTimeout(()=>{
+        stillHidden=false;
+        if(sceneLife?.rats.includes(tick))tick(0,0);
+      },3200);
+    }else if(phase==='emerge'){phase='enter';pause=0}
+    else if(phase==='flee'||phase==='enter')return false;
+    else choose(true);
+    return true;
+  };
+  return tick;
 }
 let beamCells,sceneLife=null,lifeFrame=0;
 const motionAllowed=()=>!state.still&&!reduced.matches;
@@ -2382,14 +2552,14 @@ function refreshLife(){
       if(cfg.swing&&o.id==='chandelier'&&o.wear!==2)swings.push({o,el:room.querySelector('#pieces [data-object="'+o.uid+'"]')});
       if(cold(r)||!cfg.steam||!o.on||o.wear===2)continue;
       if(o.id==='table'||o.id==='roundTable'){
-        const spots=o.id==='table'?placeSettings(specFor(o).w).map(({plate},i)=>[plate,i%2?26:-26]):[[-20,1],[20,0]];
+        const spots=o.id==='table'?tablePlaces(o,specFor(o).w).map(({plate,side})=>[plate,side*26]):[[-20,1],[20,0]];
         const c=Math.cos(radians(o)),s=Math.sin(radians(o));
         for(const [x,y] of spots)plumes.push({x:o.x+x*c-y*s,y:o.y+x*s+y*c,phase:o.uid+x*.2,clip});
       }
     }
     if(cfg.rat){
       // Reuse the route across zooms, lighting changes and mode switches.
-      const key=JSON.stringify([$('project').value,state.level,r.id,poly(r),objects.map(o=>[o.uid,footprint(o)])]);
+      const key=JSON.stringify([$('project').value,state.level,r.id,poly(r),plan().openings.map(o=>[o.position,o.widthMeters]),objects.map(o=>[o.uid,footprint(o)])]);
       const rat=sceneLife?.animals.get(key)||ratRoute(r);
       if(rat){animals.set(key,rat);rats.push(rat)}
       if(mode==='life'&&rid===r.id&&$('lifeStatus'))$('lifeStatus').textContent=rat?'Råttan håller sig i rummet och söker skydd längs kanterna.':'Det finns för lite fritt golv för råttan i det här rummet.';
@@ -2401,7 +2571,11 @@ function refreshLife(){
   const detail=$('hearthDetail');
   if(detail)detail.getContext('2d').clearRect(0,0,detail.width,detail.height);
   if($('motion'))$('motion').disabled=reduced.matches;
-  if(mode==='play'&&rats.length)$('panel').firstElementChild.insertAdjacentHTML('beforeend','<p class="help">En liten råtta håller till här.</p>');
+  if((mode==='life'||mode==='play')&&rats.some(rat=>rat.node.dataset.rat===rid)){
+    const section=mode==='play'?$('panel').firstElementChild:$('lifeStatus').parentElement;
+    section.querySelector('.rat-extra')?.remove();
+    section.insertAdjacentHTML('beforeend','<div class="rat-extra">'+(mode==='play'?'<p class="help">En liten råtta håller till här.</p>':'')+check('ratSound',ratSound,'Ljud från råttan')+'</div>');
+  }
   blend(performance.now());
   const dynamic=fires.length||plumes.length||rats.length||swings.length||particles.length||glow.fields.some(l=>l.flicker);
   if(dynamic)lifeTick(performance.now());
@@ -2437,6 +2611,96 @@ function lifeTick(ms){
   }
 }
 reduced.addEventListener('change',()=>{if(!draft){panel();refreshLife()}});
+function scaleBoard(){
+  room.style.width=room.style.height=zoom*100+'%';
+  room.style.top=room.style.left=Math.max(0,1-zoom)*50+'%';
+  room.classList.toggle('zoomed',zoom>1);
+}
+function setZoom(next,x,y,dx=0,dy=0){
+  const stage=$('stage'),box=stage.getBoundingClientRect();
+  const a=x??box.left+stage.clientWidth/2,b=y??box.top+stage.clientHeight/2;
+  const anchor=new DOMPoint(a,b).matrixTransform(room.getScreenCTM().inverse());
+  zoom=Math.max(.35,Math.min(6,next));
+  scaleBoard();
+  const screen=anchor.matrixTransform(room.getScreenCTM());
+  stage.scrollLeft+=screen.x-a-dx;stage.scrollTop+=screen.y-b-dy;
+  const fit=$('tools').querySelector('[data-act=fit]');
+  if(fit)fit.textContent=Math.round(100*zoom)+' %';
+}
+function installViewControls(){
+  const stage=$('stage'),touches=new Map();
+  let hand=false,pan=null,waiting=null,pinch=null;
+  const pos=e=>pt(e.clientX,e.clientY);
+  function fingers(){
+    const [a,b]=touches.values();
+    return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,distance(a,b))};
+  }
+  window.addEventListener('keydown',e=>{
+    if(e.code==='Space'&&!$('new').open&&!e.target.matches('input,textarea,select')&&!e.ctrlKey&&!e.metaKey){
+      if(e.target.matches('button')&&e.target.matches(':focus-visible'))return;
+      hand=true;e.preventDefault();
+    }
+  });
+  window.addEventListener('keyup',e=>{if(e.code==='Space')hand=false});
+  window.addEventListener('blur',()=>{hand=false});
+  stage.addEventListener('wheel',e=>{
+    if(drag||!e.deltaY||e.shiftKey)return;
+    e.preventDefault();
+    const dy=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?200:1);
+    setZoom(zoom*Math.exp(-Math.max(-240,Math.min(240,dy))*(e.ctrlKey?.009:.0018)),e.clientX,e.clientY);
+  },{passive:false});
+  function grab(e){
+    pan={p:pos(e),id:e.pointerId};
+    room.setPointerCapture(e.pointerId);room.classList.add('panning');
+  }
+  function tapOrEdit(e){
+    const target=e.ratTarget||e.target.closest('[data-rat]');
+    if(target&&!placing&&!draft&&tool==='select')return scareRat(target);
+    if(game&&zoom>1){if(e.pointerType!=='touch')grab(e);return}
+    beginEdit(e);
+  }
+  room.onpointerdown=e=>{
+    if(e.button===1||hand&&e.button===0){e.preventDefault();return grab(e)}
+    if(e.pointerType!=='touch')return tapOrEdit(e);
+    e.preventDefault();room.setPointerCapture(e.pointerId);touches.set(e.pointerId,pos(e));
+    if(touches.size===1){e.ratTarget=e.target.closest('[data-rat]');waiting=e;return}
+    if(drag)finish({pointerId:drag.id},true);
+    waiting=pan=null;room.classList.remove('panning');pinch=fingers();
+  };
+  room.onpointermove=e=>{
+    if(touches.has(e.pointerId)){
+      touches.set(e.pointerId,pos(e));
+      if(touches.size>=2){
+        const next=fingers();
+        if(pinch)setZoom(zoom*next.d/pinch.d,pinch.x,pinch.y,next.x-pinch.x,next.y-pinch.y);
+        pinch=next;return;
+      }
+      if(waiting){
+        if(distance(pos(waiting),pos(e))<6)return;
+        const down=waiting;waiting=null;
+        if(zoom>1&&!draft&&tool!=='wall'&&(placing||['window','door'].includes(tool)||!down.target.closest('[data-object],[data-open],[data-drag],[data-node]')))grab(down);
+        else tapOrEdit(down);
+      }
+    }
+    if(pan&&pan.id===e.pointerId){
+      stage.scrollBy(pan.p.x-e.clientX,pan.p.y-e.clientY);pan.p=pos(e);return;
+    }
+    moveEdit(e);
+  };
+  function end(e,cancel){
+    if(touches.delete(e.pointerId)){
+      if(waiting?.pointerId===e.pointerId){
+        const down=waiting;waiting=null;
+        if(!cancel)tapOrEdit(down);
+      }
+      if(touches.size<2)pinch=null;
+    }
+    if(pan?.id===e.pointerId){pan=null;room.classList.remove('panning')}
+    finish(e,cancel);
+  }
+  room.onpointerup=e=>end(e,false);
+  room.onlostpointercapture=room.onpointercancel=e=>end(e,true);
+}
 let newDestination=null;
 function openNew(add=false){
   if(add&&Object.keys(state.floors).length>=6)return say('Du kan bygga upp till sex plan i labbet.',true);
@@ -2490,7 +2754,7 @@ function endDraft(keep){
 function changeMode(next){
   const prev=current().id;
   if(game){state=JSON.parse(game.before);game=null;rid=rooms().find(r=>r.id===prev)?.id||rooms()[0].id}
-  if(next==='play')game={before:serial(),found:new Set()};
+  if(next==='play')game={before:serial(),found:new Set(),visited:new Set()};
   mode=next;selected=null;placing=null;tool='select';sketch=[];display();
 }
 function travel(id){
@@ -2505,6 +2769,11 @@ function travel(id){
     state.level=link.from===state.level?link.to:link.from;rid=roomAt(link).id;
   }
   display();
+  if(zoom>1){
+    const c=centre(current()),p=new DOMPoint(c.x,c.y).matrixTransform(room.getScreenCTM());
+    const stage=$('stage'),b=stage.getBoundingClientRect();
+    stage.scrollBy(p.x-b.left-stage.clientWidth/2,p.y-b.top-stage.clientHeight/2);
+  }
 }
 function removeSelected(){
   const o=gateSelected(),f=floor();
@@ -2524,8 +2793,16 @@ function action(a){
   }
   const o=chosen(),f=floor();
   if(['minus','plus','fit'].includes(a)){
-    zoom=a==='fit'?1:Math.max(1,Math.min(3,zoom+(a==='plus'?.5:-.5)));display();return;
+    setZoom(a==='fit'?1:zoom*(a==='plus'?1.25:.8));return;
   }
+  if(a==='done'){placing=null;tool='select';display();return}
+  if(a==='reshuffle')return commit(()=>{
+    const w=specFor(o).w,n=tablePlaces(o,w).length;
+    for(let i=0;i<32;i++){
+      o.serving=(o.serving??o.seed)+1;
+      if(tablePlaces(o,w).length!==n)break;
+    }
+  });
   if(a==='stop')return changeMode('build');
   if(a==='search'){
     for(const o of items().filter(o=>isPassage(o)&&roomAt(o)?.id===rid)){game.found.add(o.uid);o.covered=false}
@@ -2555,7 +2832,7 @@ document.addEventListener('click',e=>{
   if(d.mode&&d.mode!==mode)return changeMode(d.mode);
   if(d.level!==undefined&&!game){state.level=+d.level;resetFocus();save();display()}
   if(d.tool){tool=d.tool;sketch=[];selected=null;display()}
-  if(d.place){placing=d.place;selected=null;display()}
+  if(d.place){placing=placing===d.place?null:d.place;selected=null;display()}
 });
 $('newLevel').onclick=()=>openNew(true);
 $('project').onchange=loadHouse;
@@ -2566,9 +2843,10 @@ $('panel').oninput=e=>{
 };
 $('panel').onchange=e=>{
   const t=e.target,k=t.id,v=t.type==='checkbox'?t.checked:t.value,n=Number(v),f=floor(),r=current(),o=chosen(),l=pin(),a=gateSelected();
+  if(k==='ratSound'){ratSound=v;try{localStorage.setItem('kaampi.ratSound',v?'on':'off')}catch{}return}
   if(k==='targetLevel'){targetLevel=n;return}
   if(k==='roomList'){rid=v;selected=null;panel();overlay();if(mode==='life')refreshLife();return}
-  if(k==='itemList'){selected=v?n:null;panel();overlay();return}
+  if(k==='itemList'){placing=null;selected=v?n:null;display();return}
   if(k==='grid'||k==='labels'){if(k==='grid')grid=v;else labels=v;overlay();return}
   if(!k||['w','h'].includes(k))return;
   const details=t.closest('details');
@@ -2647,14 +2925,14 @@ function wallPoint(p,e){
 }
 function place(p){
   const f=floor();
-  const ok=commit(()=>{
+  commit(()=>{
     const id=state.seq++;
     if(placing==='pin')f.lights.push({...light(p.x,p.y,'#ffc177',106,208,184,85,11),uid:id});
     else if(routes[placing])state.links.push({...p,from:state.level,to:targetLevel,id:placing,uid:id,turn:0,ladder:true});
     else f.items.push(make(placing,id,p.x,p.y,f.id));
     selected=id;rid=roomAt(p)?.id||rid;
   });
-  if(ok){placing=null;display()}else selected=null;
+
 }
 function clickBuild(p,e){
   const f=floor(),hit=near(p,23*factor);
@@ -2665,7 +2943,7 @@ function clickBuild(p,e){
   if(tool==='door'||tool==='window'){
     if(!hit)return say('Välj en vägg.',true);
     const kind=tool;
-    if(commit(()=>{selected=opening(f,hit.p,kind).id})){tool='select';display()}
+    commit(()=>{selected=opening(f,hit.p,kind).id});
     return;
   }
   if(tool==='select'){
@@ -2678,7 +2956,7 @@ function startDrag(e,type,obj,p){
   if(['object','spin','length'].includes(type))$('airLayer').style.visibility='hidden';
   drag={id:e.pointerId,type,start:p,before:serial(),obj,base:{...obj},contents:carried(obj)};
 }
-room.onpointerdown=e=>{
+function beginEdit(e){
   if(game||drag||e.button!==0)return;
   e.preventDefault();
   if(document.activeElement.matches('input,textarea'))document.activeElement.blur();
@@ -2693,7 +2971,9 @@ room.onpointerdown=e=>{
     if(sketch.length>=3&&distance(q,sketch[0])<20)return endDraft(true);
     sketch.push(q);guide();return;
   }
-  if(placing)return place(p);
+  const movingLast=selected!=null&&((placing==='pin'&&el.closest('[data-pin]')?.dataset.pin===String(selected))||
+    (routes[placing]&&el.closest('[data-object]')?.dataset.object===String(selected)));
+  if(placing&&!movingLast&&!el.closest('[data-end],[data-spin]'))return place(p);
   if(mode==='build'){
     if(tool==='wall'){
       if(!sketch.length&&near(p,20))startDrag(e,'line',p,p);
@@ -2701,7 +2981,7 @@ room.onpointerdown=e=>{
     }
     const node=el.closest('[data-node]'),gate=el.closest('[data-open]');
     if(node&&tool==='corner')return startDrag(e,'node',JSON.parse(node.dataset.node),p);
-    if(gate&&tool==='select'){
+    if(gate&&(tool==='select'||gate.dataset.open===selected)){
       selected=gate.dataset.open;startDrag(e,'gate',gateSelected(),p);return;
     }
     return clickBuild(p,e);
@@ -2719,7 +2999,7 @@ room.onpointerdown=e=>{
   if(target)startDrag(e,mode==='lights'?'light':'object',mode==='lights'?pin():chosen(),p);
   overlay();panel();
 };
-room.onpointermove=e=>{
+function moveEdit(e){
   const p=point(e),d=drag;
   if(!d){
     if(draft||tool==='wall'){
@@ -2781,8 +3061,7 @@ function finish(e,cancel=false){
     }else rid=roomAt(d.obj)?.id||rid;
   },'',d.before);
 }
-room.onpointerup=e=>finish(e);
-room.onlostpointercapture=room.onpointercancel=e=>finish(e,true);
+installViewControls();
 room.onpointerleave=()=>{if(!drag)guide()};
 window.addEventListener('keydown',e=>{
   if($('new').open)return;
