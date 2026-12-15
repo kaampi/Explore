@@ -27,6 +27,65 @@ const {pathToFileURL}=require('node:url');
       await p.mouse.up();
     };
     const start=await read();
+    const furnishingTest=async()=>{
+      assert.equal(await p.locator('#ground .window').count(),2);
+      for(const win of await p.locator('#ground .window').all()){
+        assert.equal(await win.locator('rect[fill="#7faaa9"]').count(),2);
+      }
+      await p.selectOption('#period','day');
+      // Sample the projected left window. One mullion should separate two bright panes.
+      const bands=await p.evaluate(()=>{
+        const c=document.querySelector('#room > foreignObject canvas').getContext('2d');
+        const row=c.getImageData(0,175,380,1).data;
+        const x=140+.54*(480-351);
+        return [-30,-20,-10,0,10,20,30].map(d=>row[Math.floor((x+d)/2)*4]);
+      });
+      assert.ok(bands[1]>bands[3]+35&&bands[5]>bands[3]+35,bands.join(','));
+      await click('reset');
+      await p.click('[data-type="fireplace"]');
+      assert.ok(await p.locator('#pieces .embers').count()>0);
+      await click('toggle');await absent('#pieces .embers');
+      await click('toggle');
+      const crown=await route('chandelier');
+      await drag(crown.x,crown.y,662,242);
+      assert.ok(Math.abs((await route('chandelier')).x-662)<2);
+      assert.equal(await p.locator('#ceiling [data-object]').count(),1);
+      await click('hideCeiling');await absent('#ceiling [data-object]');
+      await p.click('#pieces [data-object="1"]');
+      assert.equal((await read()).selected,1);
+      await click('hideCeiling');
+      await click('play');
+      const r=await p.locator('#room').boundingBox();
+      await p.mouse.click(r.x+662*r.width/760,r.y+242*r.height/500);
+      assert.equal(await p.textContent('#gameRoom'),'Vinförrådet');
+      await click('build');await click('reset');
+      await drag(63,66,113,315);
+      assert.ok(Math.abs((await route('barrel')).y-315)<2);
+      await drag(145,66,113,245);
+      const barrels=(await read()).items.filter(o=>o.id==='barrel'&&o.area==='hall');
+      assert.ok(barrels.every(o=>Math.abs(o.x-113)<2));
+      await drag(113,245,113,290);
+      assert.deepEqual((await read()).items.filter(o=>o.id==='barrel'&&o.area==='hall'),barrels);
+      await click('ladder');await click('covered');
+      assert.equal((await route('hatch')).covered,true);
+      const saved=await read();await p.reload();assert.deepEqual(await read(),saved);
+      const barrel='#pieces [data-object="8"]';
+      const pose=await p.getAttribute(barrel,'transform');
+      await click('play');await absent('[data-choice="rug"]');
+      await p.locator(barrel).click();
+      assert.notEqual(await p.getAttribute(barrel,'transform'),pose);
+      await step('rug');await step('stair');await step('key');await step('stair');
+      await step('unlock');await step('open');await step('descend');
+      assert.equal(await p.textContent('#gameRoom'),'Rum sju');
+      await click('restart');assert.equal(await p.getAttribute(barrel,'transform'),pose);
+      assert.ok(await p.isVisible('[data-choice="clear"]'));
+      await click('build');assert.deepEqual(await read(),saved);
+      await click('reset');await click('ladder');await click('covered');
+      await drag(63,66,113,315);
+      assert.equal((await route('barrel')).x,63);
+      await click('reset');assert.deepEqual(await read(),start);
+    };
+    await furnishingTest();
     const lightingTest=async()=>{
       const signature=()=>p.evaluate(()=>{
         const c=document.querySelector('#room > foreignObject canvas');
@@ -285,6 +344,6 @@ const {pathToFileURL}=require('node:url');
     await p.reload();
     assert.deepEqual(await read(),start);
     assert.deepEqual(errors,[]);
-    console.log('OK: five scenes, free lights, shadows, height, rotation, floors, placement, storage, hidden rooms, ladder, responsive layout and offline loading');
+    console.log('OK: hearth, panes, ceiling, barrels, five scenes, free lights, shadows, height, rotation, floors, placement, storage, hidden rooms, ladder, responsive layout and offline loading');
   }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});
