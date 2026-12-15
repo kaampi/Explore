@@ -1436,6 +1436,31 @@ function validatePlan(f){
 // Ray heights use centimetres. The mask is shared by direct light and daylight.
 let cols,rows,unit,pixels,topZ,bottomZ,owners,glow,signature='',lastLight;
 const profiles={morning:[1.15,.88,.45],day:[1.31,1,.26],dusk:[.79,.4,1],night:[.39,.06,1],empty:[.49,.33,0]};
+// Screen coordinates, clockwise from the right. The vector points back towards the sun.
+const sunPositions={nw:'↖ Uppe till vänster',n:'↑ Ovanför',ne:'↗ Uppe till höger',e:'→ Till höger',se:'↘ Nere till höger',s:'↓ Nedanför',sw:'↙ Nere till vänster',w:'← Till vänster'};
+function daylight(lines){
+  const index=['e','se','s','sw','w','nw','n','ne'].indexOf(state.sunFrom||'nw');
+  const a=index*pi/4,sx=Math.cos(a),sy=Math.sin(a);
+  const rise=state.period==='day'?.71:.48;
+  // On concave plans another wing can stand between the glazing and the sun.
+  const facade=[];
+  for(const e of lines){
+    if(e.rooms.length!==1)continue;
+    const x=e.b.x-e.a.x,y=e.b.y-e.a.y,det=sx*y-sy*x;
+    if(Math.abs(det)>1e-6)facade.push({a:e.a,x,y,det});
+  }
+  return {sx,sy,rise,facade};
+}
+function inWingShadow(sky,x,y,h){
+  for(const e of sky.facade){
+    const u=e.a.x-x,v=e.a.y-y;
+    const d=(u*e.y-v*e.x)/e.det;
+    if(d<=.01||h+d*sky.rise>=300)continue;
+    const k=(u*sky.sy-v*sky.sx)/e.det;
+    if(k>=0&&k<=1)return true;
+  }
+  return false;
+}
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 function stamp(o,z,minZ=0){
   const b=footprint(o),w=b.w/2,h=b.h/2,dx=reach(b,1,0),dy=reach(b,0,1);
@@ -1491,18 +1516,32 @@ function clearRay(i,j,z,dx,dy,dz,id,shadows=true){
   return true;
 }
 function cast(l){
-  const a=new Float32Array(pixels),sun=l.sun,r=l.radius,limit=r*r;
+  const a=new Float32Array(pixels),sky=l.sky,r=l.radius,limit=r*r;
   const x0=Math.max(0,Math.floor((l.x-r)/unit)),x1=Math.min(cols,(l.x+r)/unit);
   const y0=Math.max(0,Math.floor((l.y-r)/unit)),y1=Math.min(rows,(l.y+r)/unit);
   for(let j=y0;j<y1;j++)for(let i=x0;i<x1;i++){
     const m=j*cols+i;
     if(owners[m]===-1)continue;
     const z=topZ[m],dx=l.x-(i+.5)*unit,dy=l.y-(j+.5)*unit;
-    if(sun){
-      const d=dx*l.nx+dy*l.ny,skew=state.period==='morning'?-.46:.36;
-      const offset=Math.abs(dx*l.ny-dy*l.nx-d*skew),rise=state.period==='day'?.71:.48;
-      if(d<9||d>450||offset>57||offset<2||z+d*rise<72||z+d*rise>212)continue;
-      if(clearRay(i,j,z,(d-12)*(l.nx+skew*l.ny),(d-12)*(l.ny-skew*l.nx),d*rise,-2))a[m]=1-d/750;
+    if(sky){
+      const depth=dx*l.nx+dy*l.ny;
+      if(depth<9)continue;
+      // Soft sky fill near the pane, including shaded facades and moonlit windows.
+      if(depth<150&&dx*dx+dy*dy<160*160){
+        const falloff=1-Math.hypot(dx,dy)/160;
+        if(clearRay(i,j,z,dx-10*l.nx,dy-10*l.ny,142-z,-2))a[m]=.24*falloff*falloff;
+      }
+      if(l.incidence<=.04)continue;
+      // Intersect a parallel ray from the receiving surface with the plane of this wall.
+      const d=depth/l.incidence,h=z+d*sky.rise;
+      if(h<=72||h>=212)continue;
+      const u=d*sky.sx-dx,v=d*sky.sy-dy;
+      const offset=Math.abs(u*l.ny-v*l.nx);
+      if(offset>=halfWindow||offset<=postWidth/2)continue;
+      const edge=Math.min(1,(halfWindow-offset)/4,(offset-postWidth/2)/1.6,(h-72)/5,(212-h)/5);
+      const run=d-10/l.incidence;
+      if(run<=0||inWingShadow(sky,l.x+u,l.y+v,h))continue;
+      if(clearRay(i,j,z,run*sky.sx,run*sky.sy,run*sky.rise,-2))a[m]+=edge*(1-d/800);
     }else{
       const d2=(dx*dx+dy*dy)/limit;if(d2>=1)continue;
       const dz=l.height-z,soft=l.soft/100,t=Math.min(1,(1-Math.sqrt(d2))/(.04+.96*soft));
@@ -1512,7 +1551,7 @@ function cast(l){
   return {a,power:l.power/100,flicker:l.flicker||0,rgb:[1,3,5].map(i=>parseInt(l.color.slice(i,i+2),16)/255)};
 }
 function illuminate(){
-  const f=floor(),all=items(),key=JSON.stringify([f.id,f.w,f.h,rooms().map(r=>[r.roomPolygon,r.ambient]),plan().openings,all,f.lights,state.period]);
+  const f=floor(),all=items(),key=JSON.stringify([f.id,f.w,f.h,rooms().map(r=>[r.roomPolygon,r.ambient]),plan().openings,all,f.lights,state.period,state.sunFrom]);
   if(signature===key)return;
   signature=key;unit=Math.max(2.5,Math.max(f.w,f.h)/430);cols=Math.ceil(f.w/unit);rows=Math.ceil(f.h/unit);pixels=cols*rows;
   topZ=new Float32Array(pixels);bottomZ=new Float32Array(pixels);owners=new Int32Array(pixels);
@@ -1528,7 +1567,7 @@ function illuminate(){
   c.clearRect(0,0,f.w,f.h);c.lineWidth=12;c.lineCap='square';
   const lines=edges();
   for(const e of lines){c.beginPath();c.moveTo(e.a.x,e.a.y);c.lineTo(e.b.x,e.b.y);c.stroke()}
-  const lights=fixtures(all);
+  const lights=fixtures(all),sky=daylight(lines);
   for(const o of plan().openings){
     const p=cm(o.position),e=lines.find(e=>onEdge(p,e)),q=angle(e);
     if(o.kind==='door'&&o.access==='open'&&e.rooms.length===2){
@@ -1537,7 +1576,8 @@ function illuminate(){
     if(o.kind==='window'){
       let nx=-Math.sin(q),ny=Math.cos(q);
       if(roomAt(pt(p.x+nx*8,p.y+ny*8))){nx*=-1;ny*=-1}
-      lights.push({...p,sun:true,nx,ny,radius:520,color:state.period==='night'?'#99bcff':state.period==='dusk'?'#ffbf81':'#ffe6b4',power:100*profiles[state.period][1]});
+      const incidence=state.period==='night'?0:nx*sky.sx+ny*sky.sy;
+      lights.push({...p,sky,incidence,nx,ny,radius:incidence>.04?520:160,color:state.period==='night'?'#99bcff':state.period==='dusk'?'#ffbf81':'#ffe6b4',power:100*profiles[state.period][1]});
     }
   }
   const data=c.getImageData(0,0,cols,rows).data;
@@ -1803,7 +1843,9 @@ function furnishPanel(r){
 let targetLevel;
 function lightPanel(r){
   const l=pin();
-  return roomSection(r)+sect(range('ambient',r.ambient,'Grundljus')+btn('pin','+ Ljuspunkt','primary')+
+  return sect('<div class="over">Hela huset</div>'+sel('sunFrom',sunPositions,state.sunFrom||'nw','Solens läge')+
+    '<p class="help">Gäller alla våningar. Nattetid får fönstren bara ett svagt, mjukt ljus.</p>')+
+    roomSection(r)+sect(range('ambient',r.ambient,'Grundljus')+btn('pin','+ Ljuspunkt','primary')+
     (l?'<h3>'+(l.overhead?'Takljus':'Ljuspunkt')+'</h3><div class="pair">'+check('on',l.on,'Tänd')+'<input aria-label="Färg" type="color" id="color" value="'+l.color+'"></div>'+
     range('power',l.power,'Styrka',0,200)+range('radius',l.radius,'Räckvidd',35,550,' cm')+range('height',l.height,'Höjd',1,300,' cm')+range('soft',l.soft,'Mjukhet')+range('flicker',l.flicker,'Fladder')+check('shadows',l.shadows,'Möbler kastar skuggor')+btn('delete','Ta bort ljuspunkt','danger'):
     '<p class="help">En ljuspunkt syns bara i det här läget. Öppna dörrar släpper igenom ljus från rummet intill.</p>'));
@@ -1986,6 +2028,7 @@ $('panel').onchange=e=>{
     else if(k==='mat')r.floor.kind=v;
     else if(k in conditions)r.floor[k]=n;
     else if(k==='ambient')r.ambient=n;
+    else if(k==='sunFrom')state.sunFrom=v;
     else if(k==='access')f.map=updateInteriorOpening(f.map,f.id,a.id,v);
     else if(l)l[k]=k==='color'||k==='on'||k==='shadows'?v:n;
     else if(o){
