@@ -24,6 +24,44 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  const set=async(id,value)=>{await p.fill('#'+id,String(value));await p.locator('#'+id).blur()};
  const inn=await read();
  assert.equal(Object.values(inn.floors).reduce((s,f)=>s+f.map.nodes.length-1,0),10);
+ const option=async (id,v)=>p.selectOption('#'+id,v);
+ const entry=async()=> (await map()).nodes[0].interior.openings.find(a=>a.kind==='door'&&a.position.y>89);
+ const leaves=async n=>assert.equal(await p.locator('#walls [data-open="'+(await entry()).id+'"] .door-leaf').count(),n);
+ await tap(507,900);await leaves(2);
+ assert.equal(await p.inputValue('#doorWidth'),'160');
+ await set('doorWidth',139);await leaves(1);
+ await set('doorWidth',140);await leaves(2);
+ await option('doorType','panel');await option('leaves','single');await leaves(1);
+ await option('access','open');assert.equal((await entry()).doorType,'panel');
+ await option('leaves','double');await leaves(2);
+ await set('doorWidth',301);assert.ok(await p.isVisible('#hint.error'));
+ assert.equal((await entry()).widthMeters,1.4);
+ for(let i=0;i<6;i++)await click('#undo');
+ assert.deepEqual(await read(),inn);
+ await tap(760,423);await set('doorWidth',300);
+ assert.ok(await p.isVisible('#hint.error'));assert.deepEqual(await read(),inn);
+ await mode('furnish');
+ for(const id of ['roundTable','nightstand','woodChair','stool','keg','wine','crate','stein','tray']){
+   assert.equal(await p.locator('[data-place="'+id+'"] svg').count(),1);
+ }
+ const getItem=async id=>(await floor()).items.find(o=>o.id===id);
+ const wine=await getItem('wine');await drag(220,225,222,235);
+ assert.ok(Math.abs((await getItem('wine')).y-wine.y-10)<2,await hint());
+ await click('#undo');assert.deepEqual(await read(),inn);
+ await tap(495,742);assert.ok(await p.isVisible('#breadth'));
+ await option('pattern','diamond');await set('length',194);await set('breadth',152);
+ await p.locator('#tint').evaluate(el=>{el.value='#556677';el.dispatchEvent(new Event('change',{bubbles:true}))});
+ const rug=async()=>(await floor()).items.find(o=>o.id==='rug'&&o.turn===1);
+ assert.equal((await rug()).tint,'#556677');assert.equal((await rug()).pattern,'diamond');
+ assert.equal((await rug()).length,194);assert.equal((await rug()).breadth,152);
+ await drag(426,738,407,738);
+ const mat=await rug();assert.ok(Math.abs(mat.breadth-171)<2,JSON.stringify(mat));
+ assert.equal(mat.x+mat.breadth/2,578);
+ await p.reload();assert.deepEqual(await rug(),mat);
+ await act('reset');const restored=await read();
+ await p.evaluate(s=>localStorage.setItem('kaampi.interior.3.inn',JSON.stringify(s)),inn);await p.reload();
+ assert.equal(restored.floors[0].items.length,inn.floors[0].items.length);
+ console.log('OK: double doors, widths, leaf overrides, materials, barware and rug handles');
  await tool('wall');await tap(0,250);await tap(330,250);await tap(330,0);
  assert.equal((await rooms()).length,5);assert.ok(await p.isVisible('#hint.error'),await hint());await p.keyboard.press('Escape');
  await tool('wall');await tap(0,520);await tap(215,520);await tap(215,490);await tap(330,490);await tap(330,560);
@@ -87,7 +125,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  const intensity=()=>p.evaluate(()=>{
    const c=document.querySelector('#shade'),ctx=c.getContext('2d');return ctx.getImageData(Math.floor(c.width*.55),Math.floor(c.height*410/750),1,1).data[0];
  });
- const opened=await intensity();await mode('build');await tap(500,410);await p.selectOption('#access','closed');const closed=await intensity();
+ const opened=await intensity();await mode('build');await tap(500,410);
+ const side=await redAt(535,507);
+ await set('doorWidth',180);assert.ok(await redAt(535,507)>side+5,'Light should spread through the wider door');
+ await p.selectOption('#access','closed');const closed=await intensity();
  console.log('Door light',opened,closed);assert.ok(opened>closed+6);
  await p.reload();assert.equal((await map()).routes[0].access,'closed');
  await tool('erase');await tap(500,220);assert.equal((await rooms()).length,1,await hint());assert.equal((await map()).routes.length,0);
